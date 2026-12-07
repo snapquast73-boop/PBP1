@@ -23,7 +23,7 @@ Updated 2026-12-07 by session **`arena-fdd262f5-pbp1`** (branch `arena/fdd262f5-
 | P4 Line-by-line verification: every flagged.html table row carries an official source link; unverified values blank | in progress | `arena-fdd262f5-pbp1` | `flagged.html` (read-only check) | Script-count rows vs `https://` links; result recorded below |
 | P5 Run full test suites (restoration-check, link-check, smoke, jsdom render, props provenance) | in progress | `arena-fdd262f5-pbp1` | tests/tools (run only) | Results recorded below |
 | P6 Live parity check vs reference `reviews.html?date=2026-08-26` | in progress | `arena-fdd262f5-pbp1` | live sites (read-only) | Reference: 10 Reviews · 8 Challenges · 2 Umpire · 68 ABS · 1 Boundary · 0 Under review · 1 Runs at risk · 0 Scoring changes · 15 games · 78 tracked entries |
-| P7 Integration: PR → `main`, merge, confirm Pages deploy, verify live PBP1 site | unclaimed | `arena-fdd262f5-pbp1` | repo root | PR from `arena/fdd262f5-pbp1` to `main`; Pages is legacy `main`/`/` (verified via Pages API) |
+| P7 Integration: PR → `main`, merge, confirm Pages deploy, verify live PBP1 site | done | `arena-fdd262f5-pbp1` | repo root | [PR #1](https://github.com/snapquast73-boop/PBP1/pull/1) MERGED `0a3d24b`; Pages `built`; live parity verified (below) |
 
 ## PBP1 verification log (session `arena-fdd262f5-pbp1`)
 
