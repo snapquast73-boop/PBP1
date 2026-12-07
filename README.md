@@ -100,6 +100,20 @@ above.
 > git reset --hard v1.0.0-stable-checkpoint
 > ```
 
+> ### 📋 **PBP1 COPY NOTE (2026-12-07)** 📋
+> This repository (`snapquast73-boop/PBP1`) is a verbatim copy of
+> [`snapquast73-boop/LIVPBP`](https://github.com/snapquast73-boop/LIVPBP) at commit
+> `5c02527` (the working site at
+> [snapquast73-boop.github.io/LIVPBP](https://snapquast73-boop.github.io/LIVPBP/)),
+> repointed to its own GitHub Pages site
+> ([snapquast73-boop.github.io/PBP1](https://snapquast73-boop.github.io/PBP1/)).
+> Only the site's own URLs were changed (`404.html` base path, `package.json`
+> homepage, the live-demo and Flagged-for-Review links above, and the test
+> harness page URLs). Historical verification records (`docs/`, `audit/`,
+> `flagged.html`, `COORDINATION.md` below the PBP1 section) still cite LIVPBP
+> because they document that repository's verification history. See
+> `COORDINATION.md` (PBP1 section) for the copy task board and verification.
+
 A zero-dependency, static web app that pulls **live MLB game data** straight from the
 public MLB StatsAPI and renders it in a **Gameday-style scoreboard** — exactly the data
 mlb.com uses, re-implemented from scratch in vanilla HTML/CSS/JS.
@@ -242,7 +256,8 @@ mlb.com uses, re-implemented from scratch in vanilla HTML/CSS/JS.
 - No build step, no frameworks, no API keys — it runs on **GitHub Pages** (or any static
   host, or even `file://`).
 
-> **Live demo:** [snapquast73-boop.github.io/LIVPBP](https://snapquast73-boop.github.io/LIVPBP/)
+> **Live demo:** [snapquast73-boop.github.io/PBP1](https://snapquast73-boop.github.io/PBP1/)
+> · original project: [snapquast73-boop.github.io/LIVPBP](https://snapquast73-boop.github.io/LIVPBP/)
 > (Restored 2026-11-20: the original author's repo linked here previously is
 > no longer on GitHub — see `flagged.html` items F-002/F-008 and
 > `COORDINATION.md` for the restoration log and flagged irregularities.)

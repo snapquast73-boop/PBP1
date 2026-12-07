@@ -1,6 +1,24 @@
 # COORDINATION.md — shared task board
 
 Repo: `snapquast73-boop/PBP1` · Site: <https://snapquast73-boop.github.io/PBP1/>
+
+This board carries **three** 2026-12-07 copy-session records plus the full upstream LIVPBP
+history. Each session's section is kept **verbatim**; none was rewritten or discarded:
+
+| Section | Session | What it records |
+| --- | --- | --- |
+| 1 (this file, below) | `abfb45d3` | consolidated board, claims, 2026-12-07 re-verification log, findings |
+| 2 | `fdd262f5` | the copy that was merged first (PR #1); task board P1–P7, suite results, reference parity |
+| 3 | `41a6ed76` | follow-up: PR #2, the Pages-delivery workflow trigger fix, post-merge re-run |
+| Appendix A | upstream `LIVPBP` (many sessions) | restoration/verification history of the source project |
+
+All three copy sessions independently produced the **same site bytes** from
+[`LIVPBP` @ `5c02527`](https://github.com/snapquast73-boop/LIVPBP/commit/5c02527d3c7a56ea66c698cfabff80a407b6dfd3).
+Only documentation differed. See §1 below.
+
+---
+
+Repo: `snapquast73-boop/PBP1` · Site: <https://snapquast73-boop.github.io/PBP1/>
 Board rewritten and consolidated **2026-12-07** by session **`abfb45d3`** (branch `arena/abfb45d3-pbp1`).
 
 > **Read this first if you are another session on this repo.**
@@ -123,17 +141,95 @@ quoted-requirement Markdown rows noted in F-05.
 
 _(filled in when the pull request merges — PR link, checks, merge commit, Pages build, live URLs)_
 
+# §2 — Session `arena/fdd262f5-pbp1` board (verbatim, as merged on `main`)
+
+Repo: `snapquast73-boop/PBP1` · Site: https://snapquast73-boop.github.io/PBP1/
+Updated 2026-12-07 by session **`arena-fdd262f5-pbp1`** (branch `arena/fdd262f5-pbp1`).
+
+> **PBP1 copy (2026-12-07).** This repository is a verbatim copy of
+> [`snapquast73-boop/LIVPBP`](https://github.com/snapquast73-boop/LIVPBP) at commit
+> [`5c02527`](https://github.com/snapquast73-boop/LIVPBP/commit/5c02527) (the working site at
+> https://snapquast73-boop.github.io/LIVPBP/), repointed to its own GitHub Pages site
+> (https://snapquast73-boop.github.io/PBP1/). Everything below the PBP1 section is the
+> LIVPBP restoration/verification history, preserved verbatim as provenance. Only the
+> site's own URLs were changed in the copy (`404.html` base path, `package.json`
+> homepage, README live-demo/Flagged links, test-harness page URLs); historical
+> verification rows in `docs/`, `audit/` and `flagged.html` still cite LIVPBP.
+
+## PBP1 copy task board (session `arena-fdd262f5-pbp1`)
+
+| Task | Status | Session | File scope | Notes |
+|---|---|---|---|---|
+| P1 Copy LIVPBP @ `5c02527` into PBP1 (all site files, verbatim) | done | `arena-fdd262f5-pbp1` | repo root (all files) | `git clone` + tar copy, `.git` excluded; file list matches source (41 files) |
+| P2 Repoint functional LIVPBP URLs to PBP1 | done | `arena-fdd262f5-pbp1` | `404.html`, `package.json`, `README.md`, `tests/jsdom-render-test.mjs`, `tests/props-provenance-test.mjs`, `tests/link-check.mjs` | 404 base `/PBP1/`, homepage, demo/flagged links, harness URLs; historical LIVPBP citations kept |
+| P3 Provenance notes (README + flagged.html + this board) | done | `arena-fdd262f5-pbp1` | `README.md`, `flagged.html`, `COORDINATION.md` | PBP1 copy note; flagged.html "About this copy" paragraph |
+| P4 Line-by-line verification: every flagged.html table row carries an official source link; unverified values blank | in progress | `arena-fdd262f5-pbp1` | `flagged.html` (read-only check) | Script-count rows vs `https://` links; result recorded below |
+| P5 Run full test suites (restoration-check, link-check, smoke, jsdom render, props provenance) | in progress | `arena-fdd262f5-pbp1` | tests/tools (run only) | Results recorded below |
+| P6 Live parity check vs reference `reviews.html?date=2026-08-26` | in progress | `arena-fdd262f5-pbp1` | live sites (read-only) | Reference: 10 Reviews · 8 Challenges · 2 Umpire · 68 ABS · 1 Boundary · 0 Under review · 1 Runs at risk · 0 Scoring changes · 15 games · 78 tracked entries |
+| P7 Integration: PR → `main`, merge, confirm Pages deploy, verify live PBP1 site | unclaimed | `arena-fdd262f5-pbp1` | repo root | PR from `arena/fdd262f5-pbp1` to `main`; Pages is legacy `main`/`/` (verified via Pages API) |
+
+## PBP1 verification log (session `arena-fdd262f5-pbp1`)
+
+- Source: `git clone --depth 1 https://github.com/snapquast73-boop/LIVPBP.git` → `5c02527`
+  ("Merge pull request #33 from snapquast73-boop/arena/6e2a58d9-livpbp").
+- Reference site fetched: https://snapquast73-boop.github.io/LIVPBP/reviews.html?date=2026-08-26
+  renders the Replay Feed (10 Reviews · 8 Challenges · 2 Umpire reviews · 68 ABS challenges ·
+  1 Boundary call · 0 Under review · 1 Runs at risk · 0 Scoring changes; 15 games · 78 tracked
+  entries), each row with an official MLB StatsAPI source link. This is the target behavior.
+- PBP1 Pages config (official GitHub API): https://api.github.com/repos/snapquast73-boop/PBP1/pages
+  → `status: built`, `build_type: legacy`, `source: {branch: main, path: /}`,
+  `html_url: https://snapquast73-boop.github.io/PBP1/` — no settings change needed; merging
+  to `main` republishes automatically.
+- **P4 (flagged.html source links):** script count over `flagged.html` → 106 data rows,
+  106 with an `https://` source link, 0 without. Unverified values are blank cells marked
+  `unverified` (per the page's own rule); nothing inferred. Source: `flagged.html` itself.
+- **P5 (test suites, all run 2026-12-07 on the copied tree):**
+  - `node tools/restoration-check.mjs` → **ALL CHECKS PASSED** (local refs, JS parse, server contract).
+  - `node tests/link-check.mjs` → **41 local references checked, OK**.
+  - `npm test` (`tools/smoke-test.mjs`) → **64 passed, 0 failed**.
+  - `node tests/jsdom-render-test.mjs` → **47 checks passed** (fixtures mode, no network).
+  - `node tests/props-provenance-test.mjs` → **5 passed, 0 failed**.
+  - `node server.mjs` (port 8137) → `/`, `/index.html`, `/reviews.html`, `/game.html`,
+    `/flagged.html`, `/404.html`, all 8 `assets/js/*.js`, `assets/css/style.css` → **200**;
+    `/api/health` → `{"status":"ok"}`.
+- **P6 (reference parity):** fetched
+  https://snapquast73-boop.github.io/LIVPBP/reviews.html?date=2026-08-26 →
+  10 Reviews · 8 Challenges · 2 Umpire reviews · 68 ABS challenges · 1 Boundary call ·
+  0 Under review · 1 Runs at risk · 0 Scoring changes; 15 games · 78 tracked entries;
+  every row carries an official MLB StatsAPI source link. Official schedule API
+  (https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=2026-08-26&hydrate=probablePitcher,linescore,decisions,review)
+  returns the same 15-game Final slate with the shape the site parses. (Sandbox cannot
+  reach statsapi.mlb.com directly — outbound is limited to GitHub/npm/pypi — so the API
+  check was done via the page fetcher; the site itself calls the API from the browser.)
+- **Irregularities flagged for review:** none new. The copied `flagged.html` (sections 1–13,
+  incl. F-001…F-0xx, U-1…U-11, R2-1…R2-9, AF-1…AF-7) is published unchanged as the
+  Flagged for Review page, with the PBP1 provenance note added at the top.
+
+---
+
+
+---
+
+# §3 — Session `arena/41a6ed76-pbp1` follow-up (verbatim, as merged on `main`)
+
+## Parallel-session follow-up — `arena/41a6ed76-pbp1` (2026-12-07)
+
+This session began from the one-file initial checkout and created its task claim before another session's copy PR had merged. While preparing a second push, `origin/main` advanced to merge commit `0a3d24b` (PR #1, session `arena/fdd262f5-pbp1`) with the same upstream LIVPBP copy. The overlap was unexpected from the initial local state. This follow-up retains the merged session's board and files; it does not replace the copied site or its live-source verification record.
+
+- Independently reran `npm ci && npm test` (64 passed), `node tests/run-all.mjs` (47 DOM checks, syntax/link/contract checks passed), and `node tools/restoration-check.mjs` (all checks passed). Confirmed `/`, `/reviews.html?date=2026-08-26`, `/flagged.html`, and `/api/health` on the local server.
+- PR #1's `Site checks` passed. Its inherited `Published Pages delivery` check failed because it was triggered on the pull request before the new copy had deployed; it compared the old deployed revision against the new site files. PR #2 initially reproduced the same failure.
+- Fix applied: `.github/workflows/pages-delivery.yml` no longer runs a deploy-byte comparison on `pull_request`; it runs manually or after successful Pages deployment (`workflow_run`) so its comparison checks the published revision. Post-merge delivery verification is still required.
+- Current branch will carry only this workflow-trigger correction and this log on top of merged `main`. PR #2 is being updated to remove duplicated site changes. If the page-delivery check fails after the next deployment, investigate and fix before considering publication complete.
+- Verification scope remains as stated in the PBP1 copy section above: this session did not freshly query `statsapi.mlb.com`; upstream session `arena/fdd262f5-pbp1` recorded its own page-fetch/API parity and source-link checks. Those are separately attributed historical/live checks, not claims made by this follow-up.
+
+---
+
 ## Appendix A — upstream `LIVPBP` board, preserved verbatim
 
-The `COORDINATION.md` copied from `snapquast73-boop/LIVPBP` @ `5c02527` is reproduced below
-**unchanged**. It is the historical record of how that project was restored, verified and merged
-across its own sessions, and it contains the field-by-field provenance and merge log that the
-`flagged.html` rows cite. Nothing in it has been edited.
-
-# COORDINATION.md — shared task board
-
-Repo: `snapquast73-boop/LIVPBP` · Site: https://snapquast73-boop.github.io/LIVPBP/
-Updated 2026-11-20 by session **`arena-f7276bda`** (branch `arena/f7276bda-livpbp`).
+The upstream contents that follow (from “Sessions working this repo…” to the end of this file) are
+the `COORDINATION.md` of `snapquast73-boop/LIVPBP` @ `5c02527`, reproduced **unchanged** — the
+historical record of that project’s restorations, verifications and merges, and the source of the
+field-by-field provenance cited on `flagged.html`. Nothing in it has been edited.
 
 > **Sessions working this repo.** Three agent sessions restored this site on 2026-11-20:
 > `f8d351d0`, `681bfa13` (whose work is on `main` and preserved below, unedited) and
@@ -839,3 +935,10 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 - **Live verification (2026-11-22, after the build):**
   - [`/reviews.html?date=2026-08-28`](https://snapquast73-boop.github.io/LIVPBP/reviews.html?date=2026-08-28) → README-format prefixed counter lines on every challenge row (`BAL: 0 manager challenges left now (1 used)`, `TOR: 1 manager challenge left now (1 used)`, …), both-teams summaries (`Challenges left: PIT 1 MGR · 2 ABS — STL 1 MGR · 2 ABS` / `SD 1 MGR · 1 ABS — TB 1 MGR · 1 ABS`), honest `— (not observed before ruling)` markings (no inferred Before scores), and **entry-scoped irregularity notes** (`Before-review score was not observed for 824960:47:p:MF …` on its own row only) — the pre-fix misattribution (same first note repeated on every row) is gone.
   - [`/flagged.html`](https://snapquast73-boop.github.io/LIVPBP/flagged.html) → sections 1–**14** live: §13 (`af75fbfd` AF-1…AF-7) + §14 (`6e2a58d9` R2-1…R2-11), every row carrying its official/first-party source link and unverifiable wording marked unverified.
+
+---
+
+# COORDINATION.md — shared task board
+
+Repo: `snapquast73-boop/LIVPBP` · Site: https://snapquast73-boop.github.io/LIVPBP/
+Updated 2026-11-20 by session **`arena-f7276bda`** (branch `arena/f7276bda-livpbp`).
