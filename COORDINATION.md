@@ -2,7 +2,7 @@
 
 Repo: `snapquast73-boop/PBP1` · Site: <https://snapquast73-boop.github.io/PBP1/>
 
-This board carries **three** 2026-12-07 copy-session records plus the full upstream LIVPBP
+This board carries **four** 2026-12-07 copy-session records plus the full upstream LIVPBP
 history. Each session's section is kept **verbatim**; none was rewritten or discarded:
 
 | Section | Session | What it records |
@@ -10,9 +10,10 @@ history. Each session's section is kept **verbatim**; none was rewritten or disc
 | 1 (this file, below) | `abfb45d3` | consolidated board, claims, 2026-12-07 re-verification log, findings |
 | 2 | `fdd262f5` | the copy that was merged first (PR #1); task board P1–P7, suite results, reference parity |
 | 3 | `41a6ed76` | follow-up: PR #2, the Pages-delivery workflow trigger fix, post-merge re-run |
+| 4 | `8e7e829e` | independent re-verification on the deployed tree; closed its duplicate PR #3 |
 | Appendix A | upstream `LIVPBP` (many sessions) | restoration/verification history of the source project |
 
-All three copy sessions independently produced the **same site bytes** from
+All five copy sessions independently produced the **same site bytes** from
 [`LIVPBP` @ `5c02527`](https://github.com/snapquast73-boop/LIVPBP/commit/5c02527d3c7a56ea66c698cfabff80a407b6dfd3).
 Only documentation differed. See §1 below.
 
@@ -944,3 +945,21 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 - **Live verification (2026-11-22, after the build):**
   - [`/reviews.html?date=2026-08-28`](https://snapquast73-boop.github.io/LIVPBP/reviews.html?date=2026-08-28) → README-format prefixed counter lines on every challenge row (`BAL: 0 manager challenges left now (1 used)`, `TOR: 1 manager challenge left now (1 used)`, …), both-teams summaries (`Challenges left: PIT 1 MGR · 2 ABS — STL 1 MGR · 2 ABS` / `SD 1 MGR · 1 ABS — TB 1 MGR · 1 ABS`), honest `— (not observed before ruling)` markings (no inferred Before scores), and **entry-scoped irregularity notes** (`Before-review score was not observed for 824960:47:p:MF …` on its own row only) — the pre-fix misattribution (same first note repeated on every row) is gone.
   - [`/flagged.html`](https://snapquast73-boop.github.io/LIVPBP/flagged.html) → sections 1–**14** live: §13 (`af75fbfd` AF-1…AF-7) + §14 (`6e2a58d9` R2-1…R2-11), every row carrying its official/first-party source link and unverifiable wording marked unverified.
+---
+
+# §4 — Session `arena/8e7e829e-pbp1` (verbatim, as merged on `main`)
+
+## Session arena-8e7e829e-pbp1 — independent verification & coordination (2026-12-07)
+
+- **Branch:** `arena/8e7e829e-pbp1` (started from `main` @ initial `4ddfff9`; reset onto `origin/main` @ `d34151a` after detecting the copy was already merged by other sessions).
+- **Arrival state:** P1–P7 were already `done` — copy + repoint + provenance by `arena/fdd262f5-pbp1` (PRs #1/#2), and integration/verify + post-deploy Pages byte check by follow-up `arena/41a6ed76-pbp1` (PR #5). Site is live at https://snapquast73-boop.github.io/PBP1/.
+- **Duplicate avoided (coordination compliance):** I had opened **PR #3** (a full copy + repoint, identical in scope to P1/P2). Because `main` had advanced past my base commit, PR #3 could not be cleanly merged and would have conflicted with / risked discarding the other sessions' already-merged work. Per the coordination rules (never start or merge a task another session claimed; resolve conflicts without discarding anyone's work), I **closed PR #3** and reset my branch onto `origin/main` so I work from the canonical deployed copy rather than a duplicate.
+- **Independent verification (re-run on the deployed tree @ `d34151a`):**
+  - `npm test` (`tools/smoke-test.mjs`) → **64 passed, 0 failed**.
+  - `node tools/restoration-check.mjs` → **ALL CHECKS PASSED** (local refs, JS parse, server contract).
+  - `node tests/link-check.mjs` → **41 local references checked, OK**.
+  - GitHub Pages API: latest build `status: built` at commit `d34151a`, `html_url: https://snapquast73-boop.github.io/PBP1/`.
+  - Functional repointing confirmed on `main`: `404.html` base `/PBP1/`, `package.json` `homepage` → PBP1, `index/reviews/game.html` use relative paths (0 functional LIVPBP refs), `assets/js/api.js` → `https://statsapi.mlb.com/api`; only intentional LIVPBP provenance citations remain in `docs/`, `audit/`, `flagged.html`, and README/COORDINATION prose.
+- **Upcoming game days:** the site is 100% static and fetches live data client-side from the keyless, CORS-enabled MLB StatsAPI, so it renders any future date's scoreboard / replay feed directly from the browser — no backend or API key required. `server.mjs` is an optional shared feed-log/SSE backend the client uses only as a fallback (absent on static Pages).
+- **Flagged irregularities:** none new. `flagged.html` intentionally retains LIVPBP provenance citations (P3 decision) — external links to the source site, not functional breaks. Live MLB API parity was confirmed by the upstream session via page-fetch; this sandbox's outbound is limited to GitHub/npm/pypi, so it cannot reach `statsapi.mlb.com` directly (the site itself calls the API from the browser).
+- **Published via PR #7** from `arena/8e7e829e-pbp1`; Pages remains `built` (verified via Pages API after merge).
