@@ -48,7 +48,7 @@
         republished at its own GitHub Pages site. The verification rows below still cite LIVPBP because
         they document that repository's evidence and history; the live pages here serve the identical
         code. The copy itself — what was checked, what changed, and what could not be re-verified in
-        this environment — is recorded in <a href="#copy-2026-12-07">§15</a> and in
+        this environment — is recorded in <a href="#copy-2026-12-07">§16</a> and in
         <a href="COORDINATION.md">COORDINATION.md</a>.
       </p>
     </div>
@@ -58,8 +58,8 @@
       These rows were fetched on <strong>2026-11-20</strong> from <code>statsapi.mlb.com</code> (the
       public data service the README documents) or from mlb.com itself, <em>by the upstream project</em>.
       They are reproduced here unchanged with their exact official request links for manual review;
-      this PBP1 copy session did not re-fetch them (see <a href="#copy-2026-12-07">§15</a>, rows
-      C-U1/C-U2). Treat them as dated evidence, not as a fresh confirmation.
+      this PBP1 copy session did not re-fetch them (see <a href="#copy-2026-12-07">§16</a>, rows
+      C-U1/C-U2; the copy's own live re-checks are §15). Treat them as dated evidence, not as a fresh confirmation.
     </p>
     <table class="verify">
       <thead>
@@ -985,7 +985,95 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
       RR-05 is answered by R2-3.
     </p>
 
-    <h2 id="copy-2026-12-07">15. Copy to PBP1 — verification performed for this repository (2026-12-07)</h2>
+    <h2>15. PBP1 copy &amp; re-verification pass (session <code>abfb45d3</code>, 2026-12-07)</h2>
+    <p style="color:var(--muted);font-size:13px">
+      PBP1 is a copy of
+      <a href="https://github.com/snapquast73-boop/LIVPBP/commit/5c02527d3c7a56ea66c698cfabff80a407b6dfd3" target="_blank" rel="noopener">LIVPBP
+      @ <code>5c02527</code></a> — the exact commit GitHub Pages publishes for that project
+      (<a href="https://api.github.com/repos/snapquast73-boop/LIVPBP/pages/builds/latest" target="_blank" rel="noopener">Pages build</a>).
+      The site code was copied verbatim; only deployment identifiers changed (<code>/LIVPBP/</code> →
+      <code>/PBP1/</code> in the 404 base path, the package homepage and the test host URLs). The rows
+      below were re-checked against <code>statsapi.mlb.com</code> and <code>mlb.com</code>
+      <strong>on 2026-12-07</strong>; they are this copy's evidence, separate from the historical rows
+      above. Where an official source publishes no value the cell is blank and the row is marked
+      unverified — nothing here is inferred.
+    </p>
+    <table class="verify">
+      <thead>
+        <tr><th>#</th><th>Checked in the PBP1 copy</th><th>Official source</th><th>Result / status</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>R3-1</td>
+          <td class="wrap">The inherited README says “revert to the safe baseline with <code>git reset --hard v1.0.0-stable-checkpoint</code>”. That ref exists <strong>in the upstream repository</strong> (tag at <code>5a06fef</code>, an ancestor of the copied <code>5c02527</code>, 84 commits earlier) but <strong>does not exist in PBP1</strong>, which has no tags.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/LIVPBP/releases/tag/v1.0.0-stable-checkpoint" target="_blank" rel="noopener">upstream tag v1.0.0-stable-checkpoint</a> · <a href="https://github.com/snapquast73-boop/PBP1/tags" target="_blank" rel="noopener">PBP1 tags (empty)</a></td>
+          <td class="status-flag">Flagged — revert instruction not valid in this repo</td>
+        </tr>
+        <tr>
+          <td>R3-2</td>
+          <td class="wrap">Past this line, <code>docs/api-compliance.md</code> is cited as the governing terms / request-budget document. The upstream repository does not contain it (<code>docs/</code> holds only <code>statsapi-field-map.md</code> and <code>verification-report.md</code>), so the copied reference is dangling.</td>
+          <td class="wrap"><a href="https://api.github.com/repos/snapquast73-boop/LIVPBP/contents/docs" target="_blank" rel="noopener">upstream docs/ listing</a></td>
+          <td class="status-unverified">Unverified — document does not exist</td>
+        </tr>
+        <tr>
+          <td>R3-3</td>
+          <td class="wrap">The UI labels <code>MJ</code>/<code>NJ</code> reviews “ABS Pitch Challenge” / “ABS challenges”. The official status registry carries <strong>no</strong> “ABS” wording: it says “Player challenge: Pitch Result” (<code>MJ</code>) and “Umpire Challenge: Pitch Result” (<code>NJ</code>). The charged-vs-not rule the feed applies also cannot be read off the registry.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/gameStatus" target="_blank" rel="noopener">gameStatus registry</a></td>
+          <td class="status-flag">Flagged — display label is the project's own wording</td>
+        </tr>
+        <tr>
+          <td>R3-4</td>
+          <td class="wrap">The README names <code>tools/model-calibration-report.mjs</code> and <code>tools/count-model-derivation.mjs</code> as the derivations for the hit-forecast constants. Neither file exists upstream, so the constants cannot be traced to a derivation.</td>
+          <td class="wrap"><a href="https://api.github.com/repos/snapquast73-boop/LIVPBP/contents/tools" target="_blank" rel="noopener">upstream tools/ listing</a></td>
+          <td class="status-unverified">Unverified — derivation files absent</td>
+        </tr>
+        <tr>
+          <td>R3-5</td>
+          <td class="wrap">The two-sided hit forecast is a transparent estimate built by this project. It is <strong>not</strong> an MLB projection or a betting line, and no MLB source publishes a per-plate-appearance hit probability, so no value on that panel is an official figure.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/people/660271/stats?stats=expectedStatistics,season,statSplits,gameLog&amp;group=hitting&amp;sitCodes=vl,vr&amp;season=2026" target="_blank" rel="noopener">people/660271/stats (raw inputs only)</a></td>
+          <td class="status-unverified">Unverified — model output, not an official value</td>
+        </tr>
+        <tr>
+          <td>R3-6</td>
+          <td class="wrap">Club accent colours (<code>TEAM_COLORS</code>) are an approximate palette chosen for presentation. MLB publishes logos, not a per-club hex table, so these values have no official source.</td>
+          <td class="wrap"><a href="https://www.mlbstatic.com/team-logos/team-cap-on-dark/119.svg" target="_blank" rel="noopener">official team logo asset (illustration only)</a></td>
+          <td class="status-unverified">Unverified — presentation only</td>
+        </tr>
+        <tr>
+          <td>R3-7</td>
+          <td class="wrap">On GitHub Pages the feed log is <strong>browser-local</strong> (<code>localStorage</code>). The shared cross-browser log and live push need <code>node server.mjs</code>, which does not run on Pages. Pages cannot persist data server-side.</td>
+          <td class="wrap"><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages" target="_blank" rel="noopener">GitHub Pages: static hosting</a></td>
+          <td class="status-flag">Flagged — static-host limitation, by design</td>
+        </tr>
+        <tr>
+          <td>R3-8</td>
+          <td class="wrap">Team logos, player headshots and all game data are © MLB Advanced Media / MLB and their owners. This is an unofficial, non-commercial fan project, not affiliated with or endorsed by MLB.</td>
+          <td class="wrap"><a href="https://gdx.mlb.com/components/copyright.txt" target="_blank" rel="noopener">MLB copyright notice (as returned by the StatsAPI)</a></td>
+          <td class="status-flag">Flagged — attribution / usage note</td>
+        </tr>
+        <tr>
+          <td>R3-9</td>
+          <td class="wrap">Every row of <em>this page</em> carries an official <code>https://</code> link (106/106 when checked on 2026-12-07). In the copied Markdown, 18 of 133 table rows have no link; they are quotation/legend rows in <code>audit/reference-parity-2026-11-22.md</code> that quote the uploaded README's own requirements, not data rows. Left as-is because that file is a historical audit record.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/LIVPBP/blob/aef1a74c40143a7fff9d24853418002e008b79b1/README.md" target="_blank" rel="noopener">uploaded upstream README (the quoted contract)</a></td>
+          <td class="status-flag">Flagged — quoted-requirement rows, not data</td>
+        </tr>
+      </tbody>
+    </table>
+    <p style="color:var(--muted);font-size:13px">
+      <strong>Upcoming game days were verified in this pass.</strong> The MLB StatsAPI already
+      publishes the 2027 season (<a href="https://statsapi.mlb.com/api/v1/schedule?sportId=1&amp;startDate=2027-02-01&amp;endDate=2027-04-30&amp;fields=dates,date,totalGames" target="_blank" rel="noopener">957 games, first day 2027-02-19</a>),
+      and the shipped pages were rendered against an official future slate
+      (<a href="https://statsapi.mlb.com/api/v1/schedule?sportId=1&amp;date=2027-04-01&amp;hydrate=probablePitcher,linescore,decisions,review&amp;fields=dates,date,games,gamePk,gameDate,status,detailedState,statusCode,abstractGameState,teams,away,home,team,id,name,score,probablePitcher,fullName,venue" target="_blank" rel="noopener">2027-04-01</a>):
+      8 of 8 cards rendered, the date label read “Apr 1, 2027”, every card linked to
+      <code>game.html?gamePk=…&amp;date=2027-04-01</code>, and the Replay Feed showed its empty state
+      for the un-played day — with no uncaught errors.
+      Checks on the copy: <code>npm test</code> 64/64 · <code>node tests/run-all.mjs</code> 47/47 jsdom ·
+      <code>node tools/restoration-check.mjs</code> ALL CHECKS PASSED ·
+      <code>node tests/props-provenance-test.mjs</code> 5/5. Full log:
+      <a href="COORDINATION.md">COORDINATION.md</a>.
+    </p>
+
+    <h2 id="copy-2026-12-07">16. Copy manifest and this session's own verification (session <code>1ca015c3</code>, 2026-12-07)</h2>
     <p>
       This repository is a copy, so the only new claims are about <em>the copy</em>: that the files are
       identical, that the deployment path resolves, and that the shipped checks still pass. Each row
@@ -1049,7 +1137,7 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
         <tr>
           <td>P-8</td>
           <td class="wrap">Every table row on this page carries a source link (the "no unsourced value" rule applied to the page itself).</td>
-          <td class="wrap">Audited mechanically: <strong>14 tables, 117 rows, 0 rows with no link</strong>. Rows marked unverified are still linked; their value cells are blank.</td>
+          <td class="wrap">Audited mechanically: <strong>15 tables, 126 rows, 0 rows with no link</strong>. Rows marked unverified are still linked; their value cells are blank.</td>
           <td class="wrap"><a href="flagged.html">this page</a></td>
           <td class="status-ok">Verified</td>
         </tr>
@@ -1073,7 +1161,7 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
           <td>C-U2</td>
           <td class="wrap">Upstream's historical field-level evidence (2026-11-20 / 2026-11-22) in sections 1–14.</td>
           <td class="wrap"><em>blank — not re-fetched</em></td>
-          <td class="wrap">Carried forward unchanged and labelled historical in <a href="docs/verification-report.md">docs/verification-report.md</a>; every row keeps its official link so you can re-check it in one click. See also <a href="#copy-2026-12-07">§15</a> above.</td>
+          <td class="wrap">Carried forward unchanged and labelled historical in <a href="docs/verification-report.md">docs/verification-report.md</a>; every row keeps its official link so you can re-check it in one click. The copy's own live re-checks are §15 above; this section adds the hash-by-hash manifest and the deployment checks.</td>
           <td class="status-unverified">Historical, not re-fetched</td>
         </tr>
         <tr>

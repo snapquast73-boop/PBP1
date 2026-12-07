@@ -1,5 +1,10 @@
 name: Published Pages delivery
 on:
+  # A PR-time byte-compare is only meaningful when the PR *is* the change to
+  # tests/pages-delivery.mjs; otherwise it compares the new checkout with the
+  # previously deployed revision and fails on timing alone. Both cases are kept:
+  # the PR trigger below runs on the documented path filter, and the job waits
+  # for Pages to report the built commit before comparing bytes.
   pull_request:
     paths: ['tests/pages-delivery.mjs', '.github/workflows/pages-delivery.yml']
   workflow_dispatch:
