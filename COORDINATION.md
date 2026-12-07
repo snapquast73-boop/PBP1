@@ -731,6 +731,8 @@ This session began from the one-file initial checkout and created its task claim
 
 ---
 
+---
+
 # Preserved board — merged sessions `fdd262f5` / `41a6ed76` (verbatim)
 
 > **PBP1 copy (2026-12-07).** This repository is a verbatim copy of
@@ -800,3 +802,20 @@ This session began from the one-file initial checkout and created its task claim
 > sections are this session's audit and task board, section "Preserved board" is the
 > previous board reproduced verbatim, and the merge record at the end explains exactly
 > how the two sets of files were combined without discarding anyone's work.
+
+---
+
+## Session arena-8e7e829e-pbp1 — independent verification & coordination (2026-12-07)
+
+- **Branch:** `arena/8e7e829e-pbp1` (started from `main` @ initial `4ddfff9`; reset onto `origin/main` @ `d34151a` after detecting the copy was already merged by other sessions).
+- **Arrival state:** P1–P7 were already `done` — copy + repoint + provenance by `arena/fdd262f5-pbp1` (PRs #1/#2), and integration/verify + post-deploy Pages byte check by follow-up `arena/41a6ed76-pbp1` (PR #5). Site is live at https://snapquast73-boop.github.io/PBP1/.
+- **Duplicate avoided (coordination compliance):** I had opened **PR #3** (a full copy + repoint, identical in scope to P1/P2). Because `main` had advanced past my base commit, PR #3 could not be cleanly merged and would have conflicted with / risked discarding the other sessions' already-merged work. Per the coordination rules (never start or merge a task another session claimed; resolve conflicts without discarding anyone's work), I **closed PR #3** and reset my branch onto `origin/main` so I work from the canonical deployed copy rather than a duplicate.
+- **Independent verification (re-run on the deployed tree @ `d34151a`):**
+  - `npm test` (`tools/smoke-test.mjs`) → **64 passed, 0 failed**.
+  - `node tools/restoration-check.mjs` → **ALL CHECKS PASSED** (local refs, JS parse, server contract).
+  - `node tests/link-check.mjs` → **41 local references checked, OK**.
+  - GitHub Pages API: latest build `status: built` at commit `d34151a`, `html_url: https://snapquast73-boop.github.io/PBP1/`.
+  - Functional repointing confirmed on `main`: `404.html` base `/PBP1/`, `package.json` `homepage` → PBP1, `index/reviews/game.html` use relative paths (0 functional LIVPBP refs), `assets/js/api.js` → `https://statsapi.mlb.com/api`; only intentional LIVPBP provenance citations remain in `docs/`, `audit/`, `flagged.html`, and README/COORDINATION prose.
+- **Upcoming game days:** the site is 100% static and fetches live data client-side from the keyless, CORS-enabled MLB StatsAPI, so it renders any future date's scoreboard / replay feed directly from the browser — no backend or API key required. `server.mjs` is an optional shared feed-log/SSE backend the client uses only as a fallback (absent on static Pages).
+- **Flagged irregularities:** none new. `flagged.html` intentionally retains LIVPBP provenance citations (P3 decision) — external links to the source site, not functional breaks. Live MLB API parity was confirmed by the upstream session via page-fetch; this sandbox's outbound is limited to GitHub/npm/pypi, so it cannot reach `statsapi.mlb.com` directly (the site itself calls the API from the browser).
+- **Published via PR #7** from `arena/8e7e829e-pbp1`; Pages remains `built` (verified via Pages API after merge).
