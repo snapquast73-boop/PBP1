@@ -1053,7 +1053,7 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
         </tr>
         <tr>
           <td>R3-9</td>
-          <td class="wrap">Every row of <em>this page</em> carries an official <code>https://</code> link (115/115 when checked on 2026-12-07). In the copied Markdown, 18 of 133 table rows have no link; they are quotation/legend rows in <code>audit/reference-parity-2026-11-22.md</code> that quote the uploaded README's own requirements, not data rows. Left as-is because that file is a historical audit record.</td>
+          <td class="wrap">Every row of <em>this page</em> carries an official <code>https://</code> link (126/126 when recounted on 2026-12-07, after the parallel sessions' sections were merged). In the copied Markdown, 18 of 133 table rows have no link; they are quotation/legend rows in <code>audit/reference-parity-2026-11-22.md</code> that quote the uploaded README's own requirements, not data rows. Left as-is because that file is a historical audit record.</td>
           <td class="wrap"><a href="https://github.com/snapquast73-boop/LIVPBP/blob/aef1a74c40143a7fff9d24853418002e008b79b1/README.md" target="_blank" rel="noopener">uploaded upstream README (the quoted contract)</a></td>
           <td class="status-flag">Flagged — quoted-requirement rows, not data</td>
         </tr>
@@ -1124,7 +1124,7 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
           <td>P-6</td>
           <td class="wrap">The shipped check suites still pass on the copied tree.</td>
           <td class="wrap"><code>node tests/run-all.mjs</code> → syntax OK · 41 local references · 8 name/id bindings · 47/47 DOM checks. <code>npm test</code> → 64 passed, 0 failed. <code>node tools/restoration-check.mjs</code> → ALL CHECKS PASSED (11 static routes + feed-log round-trip). <code>node tests/props-provenance-test.mjs</code> → 5 passed.</td>
-          <td class="wrap"><a href="tests/run-all.mjs">tests/run-all.mjs</a> · <a href="tools/smoke-test.mjs">tools/smoke-test.mjs</a> · <a href="tools/restoration-check.mjs">tools/restoration-check.mjs</a></td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/tests/run-all.mjs" target="_blank" rel="noopener">tests/run-all.mjs</a> · <a href="https://github.com/snapquast73-boop/PBP1/blob/main/tools/smoke-test.mjs" target="_blank" rel="noopener">tools/smoke-test.mjs</a> · <a href="https://github.com/snapquast73-boop/PBP1/blob/main/tools/restoration-check.mjs" target="_blank" rel="noopener">tools/restoration-check.mjs</a> · <a href="https://github.com/snapquast73-boop/PBP1/actions/workflows/site-check.yml" target="_blank" rel="noopener">CI runs</a></td>
           <td class="status-ok">Verified</td>
         </tr>
         <tr>
@@ -1137,8 +1137,8 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
         <tr>
           <td>P-8</td>
           <td class="wrap">Every table row on this page carries a source link (the "no unsourced value" rule applied to the page itself).</td>
-          <td class="wrap">Audited mechanically: <strong>15 tables, 126 rows, 0 rows with no link</strong>. Rows marked unverified are still linked; their value cells are blank.</td>
-          <td class="wrap"><a href="flagged.html">this page</a></td>
+          <td class="wrap">Audited mechanically on 2026-12-07: <strong>15 tables, 126 rows, 126 with a source link, 0 without</strong>. Rows marked unverified are still linked; their value cells are blank.</td>
+          <td class="wrap"><a href="https://snapquast73-boop.github.io/PBP1/flagged.html" target="_blank" rel="noopener">this page (live)</a> · <a href="https://github.com/snapquast73-boop/PBP1/blob/main/flagged.html" target="_blank" rel="noopener">source</a></td>
           <td class="status-ok">Verified</td>
         </tr>
       </tbody>
@@ -1161,14 +1161,14 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
           <td>C-U2</td>
           <td class="wrap">Upstream's historical field-level evidence (2026-11-20 / 2026-11-22) in sections 1–14.</td>
           <td class="wrap"><em>blank — not re-fetched</em></td>
-          <td class="wrap">Carried forward unchanged and labelled historical in <a href="docs/verification-report.md">docs/verification-report.md</a>; every row keeps its official link so you can re-check it in one click. The copy's own live re-checks are §15 above; this section adds the hash-by-hash manifest and the deployment checks.</td>
+          <td class="wrap"><a href="https://snapquast73-boop.github.io/PBP1/docs/verification-report.md" target="_blank" rel="noopener">docs/verification-report.md</a> · <a href="https://github.com/snapquast73-boop/LIVPBP/commit/5c02527d3c7a56ea66c698cfabff80a407b6dfd3" target="_blank" rel="noopener">source commit 5c02527</a>. Carried forward unchanged and labelled historical in <a href="docs/verification-report.md">docs/verification-report.md</a>; every row keeps its official link so you can re-check it in one click. The copy's own live re-checks are §15 above; this section adds the hash-by-hash manifest and the deployment checks.</td>
           <td class="status-unverified">Historical, not re-fetched</td>
         </tr>
         <tr>
           <td>C-U3</td>
           <td class="wrap">Four agent sessions were started on this same copy task at the same time and each produced its own branch and pull request.</td>
           <td class="wrap"><em>blank</em></td>
-          <td class="wrap">Parallel-session collision, logged per the brief. Files that differed between branches were reviewed one by one; the runtime app was identical in all of them. Unique contributions were kept (generic 404 root resolution, historical labelling of inherited evidence, this section, the copy notes) and none of the others' work was discarded — see the merge record in <a href="COORDINATION.md">COORDINATION.md</a>.</td>
+          <td class="wrap"><a href="https://snapquast73-boop.github.io/PBP1/COORDINATION.md" target="_blank" rel="noopener">COORDINATION.md</a> · <a href="https://github.com/snapquast73-boop/PBP1/pulls?q=is%3Apr" target="_blank" rel="noopener">PBP1 pull requests</a>. Parallel-session collision, logged per the brief. Files that differed between branches were reviewed one by one; the runtime app was identical in all of them. Unique contributions were kept (generic 404 root resolution, historical labelling of inherited evidence, this section, the copy notes) and none of the others' work was discarded — see the merge record in <a href="COORDINATION.md">COORDINATION.md</a>.</td>
           <td class="status-flag">Flagged for review</td>
         </tr>
       </tbody>
