@@ -48,7 +48,7 @@
    * fair/foul at the wall, or stadium-boundary play. A *manager challenge* of
    * one of those plays (registry MH/MD/MO/MT/MS, "Manager challenge: …") is a
    * charged challenge, not a boundary review. Verified 2026-11-22 against
-   * GET /api/v1/gameStatus and matching the established LIVPBP2 classification
+   * GET /api/v1/gameStatus and matching LIVPBP2's classification
    * (audit/reference-parity-2026-11-22.md). */
   var BOUNDARY_REASONS = [
     'Home run', 'Fair/foul in outfield', 'Stadium boundary call',
