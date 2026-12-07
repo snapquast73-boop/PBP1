@@ -768,3 +768,15 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 - **Live verification (2026-11-22, after the build):**
   - [`/reviews.html?date=2026-08-28`](https://snapquast73-boop.github.io/LIVPBP/reviews.html?date=2026-08-28) → README-format prefixed counter lines on every challenge row (`BAL: 0 manager challenges left now (1 used)`, `TOR: 1 manager challenge left now (1 used)`, …), both-teams summaries (`Challenges left: PIT 1 MGR · 2 ABS — STL 1 MGR · 2 ABS` / `SD 1 MGR · 1 ABS — TB 1 MGR · 1 ABS`), honest `— (not observed before ruling)` markings (no inferred Before scores), and **entry-scoped irregularity notes** (`Before-review score was not observed for 824960:47:p:MF …` on its own row only) — the pre-fix misattribution (same first note repeated on every row) is gone.
   - [`/flagged.html`](https://snapquast73-boop.github.io/LIVPBP/flagged.html) → sections 1–**14** live: §13 (`af75fbfd` AF-1…AF-7) + §14 (`6e2a58d9` R2-1…R2-11), every row carrying its official/first-party source link and unverifiable wording marked unverified.
+
+---
+
+## Parallel-session follow-up — `arena/41a6ed76-pbp1` (2026-12-07)
+
+This session began from the one-file initial checkout and created its task claim before another session's copy PR had merged. While preparing a second push, `origin/main` advanced to merge commit `0a3d24b` (PR #1, session `arena/fdd262f5-pbp1`) with the same upstream LIVPBP copy. The overlap was unexpected from the initial local state. This follow-up retains the merged session's board and files; it does not replace the copied site or its live-source verification record.
+
+- Independently reran `npm ci && npm test` (64 passed), `node tests/run-all.mjs` (47 DOM checks, syntax/link/contract checks passed), and `node tools/restoration-check.mjs` (all checks passed). Confirmed `/`, `/reviews.html?date=2026-08-26`, `/flagged.html`, and `/api/health` on the local server.
+- PR #1's `Site checks` passed. Its inherited `Published Pages delivery` check failed because it was triggered on the pull request before the new copy had deployed; it compared the old deployed revision against the new site files. PR #2 initially reproduced the same failure.
+- Fix applied: `.github/workflows/pages-delivery.yml` no longer runs a deploy-byte comparison on `pull_request`; it runs manually or after successful Pages deployment (`workflow_run`) so its comparison checks the published revision. Post-merge delivery verification is still required.
+- Current branch will carry only this workflow-trigger correction and this log on top of merged `main`. PR #2 is being updated to remove duplicated site changes. If the page-delivery check fails after the next deployment, investigate and fix before considering publication complete.
+- Verification scope remains as stated in the PBP1 copy section above: this session did not freshly query `statsapi.mlb.com`; upstream session `arena/fdd262f5-pbp1` recorded its own page-fetch/API parity and source-link checks. Those are separately attributed historical/live checks, not claims made by this follow-up.
