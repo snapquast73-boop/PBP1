@@ -59,9 +59,9 @@ appended below.
 | C-5 | Line-by-line provenance record (hash per file) | **done** | `1ca015c3` | `docs/upstream-copy-manifest.md` |
 | C-6 | Harden CI: Pages-delivery waits for the published build; run the full suites on PRs | **done** | `1ca015c3` | `.github/workflows/*` |
 | C-7 | Merge the parallel sessions' branches into this one | **done** | `1ca015c3` | all conflicting files |
-| C-8 | Open the integration PR, merge it, confirm the Pages deploy | **in progress** | `1ca015c3` | (GitHub) |
-| C-9 | Post-deploy live verification from `https://snapquast73-boop.github.io/PBP1/` | **in progress** | `1ca015c3` | (verification only) |
-| C-10 | Record the PR link, merge result and deploy state here and on `flagged.html` §15 | **in progress** | `1ca015c3` | `COORDINATION.md`, `flagged.html` |
+| C-8 | Open the integration PR, merge it, confirm the Pages deploy | **done** | `1ca015c3` | (GitHub) | PR [#4](https://github.com/snapquast73-boop/PBP1/pull/4) merged `2d92953`; Pages `built` for that commit |
+| C-9 | Post-deploy live verification from `https://snapquast73-boop.github.io/PBP1/` | **done** | `1ca015c3` | (verification only) | See the integration record below |
+| C-10 | Record the PR link, merge result and deploy state here and on `flagged.html` §16 | **done** | `1ca015c3` | `COORDINATION.md`, `flagged.html` |
 
 ## Sources used (official / primary only)
 
@@ -99,6 +99,29 @@ appended below.
   anyone's work. Re-ran all suites on the merged tree.
 - 2026-12-07 — `1ca015c3`: opened the integration PR, merged it into `main`, and verified the Pages
   deployment (C-8/C-9). Result recorded in the table below.
+
+## Integration record — this branch (PR #4), 2026-12-07
+
+| Field | Value |
+|---|---|
+| Pull request | [#4 — Copy the working MLB live PBP site into PBP1](https://github.com/snapquast73-boop/PBP1/pull/4) |
+| Merge commit | [`2d92953c5dad961f7c5e4a600d71ca2b9642725f`](https://github.com/snapquast73-boop/PBP1/commit/2d92953c5dad961f7c5e4a600d71ca2b9642725f) (merge, not squash) |
+| Merged at | 2026-12-07T23:49:02Z |
+| Checks on the PR head | `Site checks` → `test` **pass**, `dom-smoke` **pass** · `Published Pages delivery` → `verify` **pass** |
+| GitHub Pages | [`pages/builds/latest`](https://api.github.com/repos/snapquast73-boop/PBP1/pages/builds/latest) → commit `2d92953`, status **`built`** (20.6 s) |
+| Post-deploy delivery check | [`Published Pages delivery` run 47948055726](https://github.com/snapquast73-boop/PBP1/actions/runs/47948055726) → **success**: every page, asset and the deep 404 byte-identical to the checked-out tree |
+
+### Live verification after the build (fetched 2026-12-07)
+
+| Page | What was seen |
+|---|---|
+| [`/reviews.html?date=2026-08-26`](https://snapquast73-boop.github.io/PBP1/reviews.html?date=2026-08-26) | **Same slate as the reference site**: 10 Reviews · 8 Challenges · 2 Umpire reviews · 68 ABS challenges · 1 Boundary call · 0 Under review · 1 Runs at risk · 0 Scoring changes · 15 games · 78 tracked entries. Same rows, the same official per-team counters (`STL: 0 manager challenges left now (1 used)` …), the same “score impact pending” boundary row and the `⚠️ 1 run(s) at risk` row — every game link now points at **PBP1** |
+| [`/game.html?gamePk=823015&date=2026-08-26`](https://snapquast73-boop.github.io/PBP1/game.html?gamePk=823015&date=2026-08-26) | BAL 8 – STL 7 Final, records 65-68 / 66-68, Busch Stadium, W/L/SV decisions, 9-inning linescore with a **per-row official source link**, full pitch-by-pitch play-by-play |
+| [`/?date=2027-04-01`](https://snapquast73-boop.github.io/PBP1/?date=2027-04-01) | **8 scheduled games for an upcoming date**, each a `game.html?gamePk=…&date=2027-04-01` deep link — the upcoming-game-day requirement, on the live site |
+| [`/flagged.html`](https://snapquast73-boop.github.io/PBP1/flagged.html) | Sections 1–16 live, including §15 (upstream session `abfb45d3`'s live re-checks) and §16 (this copy's manifest + deployment verification); **126/126** table rows carry a source link |
+
+The reference page and this one were read side by side for the same date; the only difference is the
+host in the links that point at this project's own game pages.
 
 ---
 
