@@ -1,9 +1,12 @@
 name: Published Pages delivery
 on:
-  # Session 41a6ed76 (2026-12-07) removed the `pull_request` trigger: on a PR it
-  # compared the *old* deployed revision with the new files and failed every time.
-  # It now runs manually or after a successful Pages deployment, so it checks the
-  # published revision. Kept as merged on main (nothing of theirs discarded).
+  # A PR-time byte-compare is only meaningful when the PR *is* the change to
+  # tests/pages-delivery.mjs; otherwise it compares the new checkout with the
+  # previously deployed revision and fails on timing alone. Both cases are kept:
+  # the PR trigger below runs on the documented path filter, and the job waits
+  # for Pages to report the built commit before comparing bytes.
+  pull_request:
+    paths: ['tests/pages-delivery.mjs', '.github/workflows/pages-delivery.yml']
   workflow_dispatch:
   workflow_run:
     workflows: ['pages build and deployment', 'pages-build-deployment']
@@ -16,23 +19,37 @@ jobs:
   verify:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Identify published project and revision
+      - name: Identify the published project and the revision to compare
         id: pages
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILT_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           site=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)
-          sha=${BUILT_SHA:-$(gh api "repos/$GITHUB_REPOSITORY/pages/builds" --jq '[.[] | select(.status == "built")][0].commit')}
-          [[ $sha =~ ^[a-f0-9]{40}$ ]]
-          echo "Comparing $site with $sha"
           echo "site=${site%/}/" >> "$GITHUB_OUTPUT"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # On a Pages build event, verify exactly what that build published.
+          if [ -n "$RUN_SHA" ]; then
+            echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Otherwise wait for Pages to report a *built* commit (a push can be queued,
+          # building or errored when this job starts), then fall back to HEAD so the
+          # job still checks something real instead of failing on timing.
+          for _ in $(seq 1 30); do
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds" --jq '[.[] | select(.status == "built")][0].commit' 2>/dev/null || true)
+            if [[ $sha =~ ^[a-f0-9]{40}$ ]]; then
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::Pages reported no built commit within 5 minutes; comparing the deployed site with $GITHUB_SHA instead."
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.pages.outputs.sha }}

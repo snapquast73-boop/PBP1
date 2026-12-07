@@ -90,29 +90,31 @@ above.
 > `node tests/jsdom-render-test.mjs` (field map: `docs/statsapi-field-map.md`). Known deviations from this README's description of the
 > original (refresh cadence, the reduced hit-forecast drivers, the simplified review score tracker,
 > and every unverified item) are published on the
-> **[⚑ Flagged for Review](https://snapquast73-boop.github.io/LIVPBP/flagged.html)** page, with source
+> **[⚑ Flagged for Review](https://snapquast73-boop.github.io/PBP1/flagged.html)** page, with source
 > links. The text below is the original project documentation, unchanged apart from this note, the
 > demo link, the file-tree entries that now exist, and the test commands in "Run it locally".
+
+> ### 📋 **PBP1 COPY NOTE (2026-12-07)** 📋
+> This repository (`snapquast73-boop/PBP1`) is a working copy of
+> [`snapquast73-boop/LIVPBP`](https://github.com/snapquast73-boop/LIVPBP) at commit
+> [`5c02527`](https://github.com/snapquast73-boop/LIVPBP/commit/5c02527d3c7a56ea66c698cfabff80a407b6dfd3) —
+> the reference site at [snapquast73-boop.github.io/LIVPBP](https://snapquast73-boop.github.io/LIVPBP/reviews.html?date=2026-08-26) —
+> republished at its own Pages site, **[snapquast73-boop.github.io/PBP1](https://snapquast73-boop.github.io/PBP1/)**.
+> All 40 non-`.git` files were imported byte-for-byte (SHA-256 manifest compared file by file), so the
+> runtime app (`*.html`, `assets/`) is **identical** to the reference site's.
+>
+> Only deployment-specific URLs were changed: the `404.html` project-root resolution (now generic, no
+> repo name hard-coded), `package.json` `homepage`, the test-harness page URLs, and the links below that
+> point at *this* repository's own site. Historical verification records (`docs/`, `audit/`,
+> `flagged.html` tables, and the upstream board quoted in `COORDINATION.md`) still cite `LIVPBP`
+> because they document that repository's evidence — those citations are the provenance and were not
+> rewritten. See `COORDINATION.md` for the copy task board, the sessions involved and every check run.
 
 > ### 🛑 **CHECKPOINT NOTICE: `v1.0.0-stable-checkpoint`** 🛑
 > **This tag marks a safe, working baseline of the code. If any experimental changes break the app, you can instantly revert back to this stable state by running:**
 > ```bash
 > git reset --hard v1.0.0-stable-checkpoint
 > ```
-
-> ### 📋 **PBP1 COPY NOTE (2026-12-07)** 📋
-> This repository (`snapquast73-boop/PBP1`) is a verbatim copy of
-> [`snapquast73-boop/LIVPBP`](https://github.com/snapquast73-boop/LIVPBP) at commit
-> `5c02527` (the working site at
-> [snapquast73-boop.github.io/LIVPBP](https://snapquast73-boop.github.io/LIVPBP/)),
-> repointed to its own GitHub Pages site
-> ([snapquast73-boop.github.io/PBP1](https://snapquast73-boop.github.io/PBP1/)).
-> Only the site's own URLs were changed (`404.html` base path, `package.json`
-> homepage, the live-demo and Flagged-for-Review links above, and the test
-> harness page URLs). Historical verification records (`docs/`, `audit/`,
-> `flagged.html`, `COORDINATION.md` below the PBP1 section) still cite LIVPBP
-> because they document that repository's verification history. See
-> `COORDINATION.md` (PBP1 section) for the copy task board and verification.
 
 A zero-dependency, static web app that pulls **live MLB game data** straight from the
 public MLB StatsAPI and renders it in a **Gameday-style scoreboard** — exactly the data

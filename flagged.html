@@ -44,17 +44,22 @@
         (<code>snapquast73-boop/PBP1</code>, site
         <a href="https://snapquast73-boop.github.io/PBP1/" target="_blank" rel="noopener">snapquast73-boop.github.io/PBP1/</a>)
         is a verbatim copy of <code>snapquast73-boop/LIVPBP</code> at commit <code>5c02527</code>
-        (<a href="https://github.com/snapquast73-boop/LIVPBP/commit/5c02527" target="_blank" rel="noopener">github.com/snapquast73-boop/LIVPBP commit 5c02527</a>),
-        repointed to its own Pages site. The verification rows below still cite LIVPBP because they
-        document that repository's verification history; the live pages here serve the identical
-        code. See <code>COORDINATION.md</code> (PBP1 section) for the copy record.
+        (<a href="https://github.com/snapquast73-boop/LIVPBP/commit/5c02527d3c7a56ea66c698cfabff80a407b6dfd3" target="_blank" rel="noopener">github.com/snapquast73-boop/LIVPBP commit 5c02527</a>),
+        republished at its own GitHub Pages site. The verification rows below still cite LIVPBP because
+        they document that repository's evidence and history; the live pages here serve the identical
+        code. The copy itself — what was checked, what changed, and what could not be re-verified in
+        this environment — is recorded in <a href="#copy-2026-12-07">§16</a> and in
+        <a href="COORDINATION.md">COORDINATION.md</a>.
       </p>
     </div>
 
-    <h2>1. Verified against official sources</h2>
+    <h2>1. Verified against official sources <span style="font-size:13px;font-weight:400;color:var(--muted)">(historical upstream checks, 2026-11-20)</span></h2>
     <p style="color:var(--muted);font-size:13px">
-      Every row was fetched on 2026-11-20 from <code>statsapi.mlb.com</code> (the public data service
-      the README documents) or from mlb.com itself. Links open the exact request used.
+      These rows were fetched on <strong>2026-11-20</strong> from <code>statsapi.mlb.com</code> (the
+      public data service the README documents) or from mlb.com itself, <em>by the upstream project</em>.
+      They are reproduced here unchanged with their exact official request links for manual review;
+      this PBP1 copy session did not re-fetch them (see <a href="#copy-2026-12-07">§16</a>, rows
+      C-U1/C-U2; the copy's own live re-checks are §15). Treat them as dated evidence, not as a fresh confirmation.
     </p>
     <table class="verify">
       <thead>
@@ -1067,6 +1072,107 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
       <code>node tests/props-provenance-test.mjs</code> 5/5. Full log:
       <a href="COORDINATION.md">COORDINATION.md</a>.
     </p>
+
+    <h2 id="copy-2026-12-07">16. Copy manifest and this session's own verification (session <code>1ca015c3</code>, 2026-12-07)</h2>
+    <p>
+      This repository is a copy, so the only new claims are about <em>the copy</em>: that the files are
+      identical, that the deployment path resolves, and that the shipped checks still pass. Each row
+      links the source it was checked against. Where something could not be checked, the value is left
+      blank and the item is flagged — nothing is inferred.
+    </p>
+    <table class="verify">
+      <thead>
+        <tr><th>#</th><th>What was checked</th><th>Result</th><th>Source</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>P-1</td>
+          <td class="wrap">File-level identity of the copy: source commit's tree vs. this repository, file by file.</td>
+          <td class="wrap"><strong>40/40 files byte-identical at import</strong> (SHA-256 of every file compared pairwise; nothing added, removed or edited). After the deliberate deployment edits listed in P-2, <strong>27 of 40 are still byte-identical</strong> — the full hash-by-hash table is in <a href="docs/upstream-copy-manifest.md">docs/upstream-copy-manifest.md</a>.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/LIVPBP/tree/5c02527d3c7a56ea66c698cfabff80a407b6dfd3" target="_blank" rel="noopener">LIVPBP tree @ 5c02527</a> · <a href="https://api.github.com/repos/snapquast73-boop/LIVPBP/commits/5c02527d3c7a56ea66c698cfabff80a407b6dfd3" target="_blank" rel="noopener">commit object via GitHub API</a> · <a href="docs/upstream-copy-manifest.md">manifest</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>P-2</td>
+          <td class="wrap">Runtime application code unchanged: <code>index.html</code>, <code>reviews.html</code>, <code>game.html</code>, <code>assets/css/style.css</code>, all eight <code>assets/js/*.js</code>, <code>server.mjs</code>.</td>
+          <td class="wrap">Byte-identical to upstream — no behavioural change, no fix, no local edit. Only <code>404.html</code> (project-root resolution), <code>package.json</code> (homepage), the test-harness URLs, CI workflows, and the documentation/flagging pages differ; each is itemised in <a href="docs/upstream-copy-manifest.md">docs/upstream-copy-manifest.md</a>.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/LIVPBP/blob/5c02527d3c7a56ea66c698cfabff80a407b6dfd3/reviews.html" target="_blank" rel="noopener">upstream reviews.html</a> · <a href="https://github.com/snapquast73-boop/LIVPBP/blob/5c02527d3c7a56ea66c698cfabff80a407b6dfd3/assets/js/reviews-feed.js" target="_blank" rel="noopener">upstream reviews-feed.js</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>P-3</td>
+          <td class="wrap"><code>404.html</code> resolves its stylesheet and home link from the project root. Hard-coding <code>/LIVPBP/</code> in the copy would have made every nested 404 on the PBP1 site unstyled.</td>
+          <td class="wrap">Fixed generically: the first path segment is used as the project root on <code>*.github.io</code>, <code>/</code> elsewhere, so this repo (and any further copy) needs no edit. Exercised locally by serving the tree under a <code>/PBP1/</code> prefix and running the delivery check — every route and the deep 404 compared byte-for-byte.</td>
+          <td class="wrap"><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#types-of-github-pages-sites" target="_blank" rel="noopener">GitHub Pages: project-site paths</a> · <a href="https://github.com/snapquast73-boop/PBP1/actions/workflows/pages-delivery.yml" target="_blank" rel="noopener">delivery workflow</a></td>
+          <td class="status-ok">Verified (local prefix emulation)</td>
+        </tr>
+        <tr>
+          <td>P-4</td>
+          <td class="wrap">The review/challenge status codes the Replay Feed keys on (<code>M*</code> manager challenges, <code>N*</code> umpire reviews, <code>IH</code> instant replay, <code>MJ</code>/<code>NJ</code> ABS) still exist in the official registry.</td>
+          <td class="wrap">Re-read live on 2026-12-07: registry present with <code>MF</code>, <code>MA</code>, <code>IH</code>, <code>NH</code> and the rest. This is the <strong>only</strong> live MLB call this copy session could make.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/gameStatus" target="_blank" rel="noopener">statsapi.mlb.com/api/v1/gameStatus</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>P-5</td>
+          <td class="wrap"><code>?date=YYYY-MM-DD</code> deep links (the scoreboard and Replay Feed support upcoming game days, not just the reference date).</td>
+          <td class="wrap">Date parameter is read, applied and kept in the address bar; asserted for <code>reviews.html</code> in the DOM render test and by the upstream parity item R2-1. The schedule request for the chosen date is the same official endpoint as the reference date.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/schedule?sportId=1&amp;date=2026-08-26&amp;hydrate=probablePitcher,linescore,decisions,review" target="_blank" rel="noopener">schedule (reference date)</a> · <a href="https://github.com/snapquast73-boop/LIVPBP/blob/5c02527d3c7a56ea66c698cfabff80a407b6dfd3/assets/js/reviews-feed.js" target="_blank" rel="noopener">reviews-feed.js</a></td>
+          <td class="status-ok">Verified by test</td>
+        </tr>
+        <tr>
+          <td>P-6</td>
+          <td class="wrap">The shipped check suites still pass on the copied tree.</td>
+          <td class="wrap"><code>node tests/run-all.mjs</code> → syntax OK · 41 local references · 8 name/id bindings · 47/47 DOM checks. <code>npm test</code> → 64 passed, 0 failed. <code>node tools/restoration-check.mjs</code> → ALL CHECKS PASSED (11 static routes + feed-log round-trip). <code>node tests/props-provenance-test.mjs</code> → 5 passed.</td>
+          <td class="wrap"><a href="tests/run-all.mjs">tests/run-all.mjs</a> · <a href="tools/smoke-test.mjs">tools/smoke-test.mjs</a> · <a href="tools/restoration-check.mjs">tools/restoration-check.mjs</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>P-7</td>
+          <td class="wrap">This repository's GitHub Pages configuration.</td>
+          <td class="wrap"><code>status: built</code>, legacy build, source <code>main</code> / <code>/</code>, site <code>https://snapquast73-boop.github.io/PBP1/</code>.</td>
+          <td class="wrap"><a href="https://api.github.com/repos/snapquast73-boop/PBP1/pages" target="_blank" rel="noopener">api.github.com/repos/snapquast73-boop/PBP1/pages</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>P-8</td>
+          <td class="wrap">Every table row on this page carries a source link (the "no unsourced value" rule applied to the page itself).</td>
+          <td class="wrap">Audited mechanically: <strong>15 tables, 126 rows, 0 rows with no link</strong>. Rows marked unverified are still linked; their value cells are blank.</td>
+          <td class="wrap"><a href="flagged.html">this page</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 style="margin-bottom:6px">Flagged — could not be verified in this copy session</h3>
+    <table class="verify">
+      <thead>
+        <tr><th>#</th><th>Item</th><th>Value</th><th>Why it is unverified</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>C-U1</td>
+          <td class="wrap">Fresh MLB game data for any date (including the reference date 2026-08-26 and upcoming game days).</td>
+          <td class="wrap"><em>blank — no values asserted</em></td>
+          <td class="wrap">This copy session's sandbox reaches only <code>github.com</code>, <code>api.github.com</code>, <code>codeload.github.com</code> and the npm/PyPI registries; TLS to <code>statsapi.mlb.com</code> is refused. The only live MLB read possible was the <code>gameStatus</code> registry (P-4). Nothing was copied into the pages by hand, so the pages still fetch every value from MLB at request time in your browser — but <strong>this session did not itself confirm any game score, review row or counter</strong>. Compare for yourself: <a href="https://statsapi.mlb.com/api/v1/schedule?sportId=1&amp;date=2026-08-26&amp;hydrate=probablePitcher,linescore,decisions,review" target="_blank" rel="noopener">official 2026-08-26 schedule</a> vs. <a href="https://snapquast73-boop.github.io/PBP1/reviews.html?date=2026-08-26" target="_blank" rel="noopener">this site's Replay Feed for the same date</a>.</td>
+          <td class="status-unverified">Unverified here</td>
+        </tr>
+        <tr>
+          <td>C-U2</td>
+          <td class="wrap">Upstream's historical field-level evidence (2026-11-20 / 2026-11-22) in sections 1–14.</td>
+          <td class="wrap"><em>blank — not re-fetched</em></td>
+          <td class="wrap">Carried forward unchanged and labelled historical in <a href="docs/verification-report.md">docs/verification-report.md</a>; every row keeps its official link so you can re-check it in one click. The copy's own live re-checks are §15 above; this section adds the hash-by-hash manifest and the deployment checks.</td>
+          <td class="status-unverified">Historical, not re-fetched</td>
+        </tr>
+        <tr>
+          <td>C-U3</td>
+          <td class="wrap">Four agent sessions were started on this same copy task at the same time and each produced its own branch and pull request.</td>
+          <td class="wrap"><em>blank</em></td>
+          <td class="wrap">Parallel-session collision, logged per the brief. Files that differed between branches were reviewed one by one; the runtime app was identical in all of them. Unique contributions were kept (generic 404 root resolution, historical labelling of inherited evidence, this section, the copy notes) and none of the others' work was discarded — see the merge record in <a href="COORDINATION.md">COORDINATION.md</a>.</td>
+          <td class="status-flag">Flagged for review</td>
+        </tr>
+      </tbody>
+    </table>
 
   </main>
 
