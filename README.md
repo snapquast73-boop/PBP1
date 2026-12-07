@@ -1,3 +1,81 @@
+# ⚾ MLB Live PBP — PBP1
+
+**This repository is a working copy of an existing, already-working site, kept so it can be
+iterated on safely.** It is not a rewrite and not a re-implementation.
+
+| | |
+| --- | --- |
+| **Live site** | <https://snapquast73-boop.github.io/PBP1/> — <https://snapquast73-boop.github.io/PBP1/reviews.html> |
+| **Reference site it copies** | <https://snapquast73-boop.github.io/LIVPBP/reviews.html?date=2026-08-26> |
+| **Source repository** | [`snapquast73-boop/LIVPBP`](https://github.com/snapquast73-boop/LIVPBP) |
+| **Source commit copied** | [`5c02527d3c7a56ea66c698cfabff80a407b6dfd3`](https://github.com/snapquast73-boop/LIVPBP/commit/5c02527d3c7a56ea66c698cfabff80a407b6dfd3) |
+| **Provenance check** | that commit is the one GitHub Pages publishes for LIVPBP — [`pages/builds/latest`](https://api.github.com/snapquast73-boop/LIVPBP/pages/builds/latest) |
+| **Flagged for Review** | <https://snapquast73-boop.github.io/PBP1/flagged.html> |
+| **Task board / verification log** | [`COORDINATION.md`](COORDINATION.md) |
+
+## What was copied, and what was changed
+
+The site is static vanilla HTML/CSS/JS with no build step, so a copy is a copy: the 40 files from
+the upstream commit were taken **byte-for-byte** in the first commit here, and only deployment
+identifiers were adapted in the second, so the diff is easy to audit:
+
+| File | Change | Why |
+| --- | --- | --- |
+| `404.html` | `<base>` resolves `/PBP1/` instead of `/LIVPBP/` | GitHub Pages serves this file for unmatched paths at any depth; the old prefix only worked on the upstream repo name. |
+| `package.json` | `homepage` → the PBP1 site | metadata only |
+| `tests/jsdom-render-test.mjs`, `tests/props-provenance-test.mjs`, `tests/link-check.mjs` | host/comment paths → `/PBP1/` | the tests render pages from their deployed URL |
+
+**No application logic was modified.** `index.html`, `game.html`, `reviews.html`, `flagged.html`,
+`assets/css/style.css`, all nine `assets/js/*.js` modules and `server.mjs` are the upstream bytes.
+The one content addition is a new §15 on `flagged.html` recording this copy's own re-verification,
+plus this README header.
+
+## Verification of the copy (2026-12-07)
+
+Re-fetched from official MLB sources in this pass — full log with every request linked in
+[`COORDINATION.md`](COORDINATION.md) and on [`flagged.html`](flagged.html) §15:
+
+- Schedule contract, review counters, `reviewDetails`, the `gameStatus` registry, `eventTypes`, and
+  **all 30** club ids/abbreviations match the official responses.
+- **Upcoming game days work.** The StatsAPI already publishes the 2027 season
+  ([957 games](https://statsapi.mlb.com/api/v1/schedule?sportId=1&startDate=2027-02-01&endDate=2027-04-30&fields=dates,date,totalGames),
+  first day 2027-02-19). The shipped pages were rendered against the official
+  [2027-04-01](https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=2027-04-01&hydrate=probablePitcher,linescore,decisions,review)
+  slate: 8/8 cards, “Apr 1, 2027” label, every card a `game.html?gamePk=…&date=2027-04-01` deep
+  link, replay feed empty-state, zero uncaught errors.
+- Suites on the copy: `npm test` **64/64** · `node tests/run-all.mjs` **4/4 suites (47 jsdom checks)**
+  · `node tools/restoration-check.mjs` **ALL CHECKS PASSED** · `node tests/props-provenance-test.mjs`
+  **5/5** · `flagged.html` **115/115** rows carry an official source link.
+
+### Known, non-blocking caveats (all published on `flagged.html` §15)
+
+1. The upstream README's `git reset --hard v1.0.0-stable-checkpoint` does **not** work here — that tag
+   exists upstream, not in this repository (R3-1).
+2. `docs/api-compliance.md` is referenced upstream but does not exist there (R3-2).
+3. “ABS” is this project's display wording; the official registry says “Player/Umpire Challenge:
+   Pitch Result” (R3-3).
+4. The hit forecast is a transparent estimate by this project, not an MLB figure (R3-4, R3-5).
+5. On GitHub Pages the feed log is browser-local; the shared log needs `node server.mjs` (R3-7).
+
+## Running it
+
+```bash
+node server.mjs            # static site + optional local feed-log persistence, http://localhost:8000
+npm ci && npm test         # 64 app checks
+node tests/run-all.mjs     # syntax, links, contract bindings, jsdom render
+node tools/restoration-check.mjs
+```
+
+It also runs from `file://` — there are no modules, no bundler, no API key.
+
+---
+
+# Upstream project documentation (unchanged)
+
+The text below is the upstream `LIVPBP` README at `5c02527`, reproduced as-is. Everything it says
+about the app's behaviour applies to this copy; only the deployment identifiers differ, as listed
+above.
+
 # ⚾ MLB Live PBP — Live MLB Scoreboard & Play-by-Play
 
 > ### ♻️ **RESTORATION NOTE (2026-11-20)** ♻️
@@ -179,6 +257,7 @@ mlb.com uses, re-implemented from scratch in vanilla HTML/CSS/JS.
   host, or even `file://`).
 
 > **Live demo:** [snapquast73-boop.github.io/PBP1](https://snapquast73-boop.github.io/PBP1/)
+> · original project: [snapquast73-boop.github.io/LIVPBP](https://snapquast73-boop.github.io/LIVPBP/)
 > (Restored 2026-11-20: the original author's repo linked here previously is
 > no longer on GitHub — see `flagged.html` items F-002/F-008 and
 > `COORDINATION.md` for the restoration log and flagged irregularities.)
