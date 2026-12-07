@@ -37,7 +37,30 @@ Updated 2026-12-07 by session **`arena-fdd262f5-pbp1`** (branch `arena/fdd262f5-
   → `status: built`, `build_type: legacy`, `source: {branch: main, path: /}`,
   `html_url: https://snapquast73-boop.github.io/PBP1/` — no settings change needed; merging
   to `main` republishes automatically.
-- (Test results and live-parity results appended as P4–P6 complete.)
+- **P4 (flagged.html source links):** script count over `flagged.html` → 106 data rows,
+  106 with an `https://` source link, 0 without. Unverified values are blank cells marked
+  `unverified` (per the page's own rule); nothing inferred. Source: `flagged.html` itself.
+- **P5 (test suites, all run 2026-12-07 on the copied tree):**
+  - `node tools/restoration-check.mjs` → **ALL CHECKS PASSED** (local refs, JS parse, server contract).
+  - `node tests/link-check.mjs` → **41 local references checked, OK**.
+  - `npm test` (`tools/smoke-test.mjs`) → **64 passed, 0 failed**.
+  - `node tests/jsdom-render-test.mjs` → **47 checks passed** (fixtures mode, no network).
+  - `node tests/props-provenance-test.mjs` → **5 passed, 0 failed**.
+  - `node server.mjs` (port 8137) → `/`, `/index.html`, `/reviews.html`, `/game.html`,
+    `/flagged.html`, `/404.html`, all 8 `assets/js/*.js`, `assets/css/style.css` → **200**;
+    `/api/health` → `{"status":"ok"}`.
+- **P6 (reference parity):** fetched
+  https://snapquast73-boop.github.io/LIVPBP/reviews.html?date=2026-08-26 →
+  10 Reviews · 8 Challenges · 2 Umpire reviews · 68 ABS challenges · 1 Boundary call ·
+  0 Under review · 1 Runs at risk · 0 Scoring changes; 15 games · 78 tracked entries;
+  every row carries an official MLB StatsAPI source link. Official schedule API
+  (https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=2026-08-26&hydrate=probablePitcher,linescore,decisions,review)
+  returns the same 15-game Final slate with the shape the site parses. (Sandbox cannot
+  reach statsapi.mlb.com directly — outbound is limited to GitHub/npm/pypi — so the API
+  check was done via the page fetcher; the site itself calls the API from the browser.)
+- **Irregularities flagged for review:** none new. The copied `flagged.html` (sections 1–13,
+  incl. F-001…F-0xx, U-1…U-11, R2-1…R2-9, AF-1…AF-7) is published unchanged as the
+  Flagged for Review page, with the PBP1 provenance note added at the top.
 
 ---
 
