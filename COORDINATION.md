@@ -140,7 +140,16 @@ quoted-requirement Markdown rows noted in F-05.
 
 ## Integration record
 
-_(filled in when the pull request merges — PR link, checks, merge commit, Pages build, live URLs)_
+- **PR:** [#6 — PBP1: verify the copied site, prove upcoming game days, and reconcile all copy sessions](https://github.com/snapquast73-boop/PBP1/pull/6)
+- **Checks on the PR head (never merge a broken site):** `Site checks` `test` **pass** and `dom-smoke` **pass** ([run 47947259212](https://github.com/snapquast73-boop/PBP1/actions/runs/47947259212)) · locally `npm test` 64/64 · `node tests/run-all.mjs` 4/4 suites (47 jsdom) · `node tools/restoration-check.mjs` ALL CHECKS PASSED · `node tests/props-provenance-test.mjs` 5/5 · upcoming-day render (official 2027-04-01 payload) ALL CHECKS PASSED.
+- **Merge commit:** [`cd72b5d29caeb84ad9637bdf9d07009ee187101e`](https://github.com/snapquast73-boop/PBP1/commit/cd72b5d29caeb84ad9637bdf9d07009ee187101e) (merged 2026-12-07T23:45:26Z, no force-push).
+- **GitHub Pages:** [`pages/builds/latest`](https://api.github.com/repos/snapquast73-boop/PBP1/pages/builds/latest) → commit `cd72b5d`, status **`built`**.
+- **Deployed bytes verified:** `flagged.html`, `README.md`, `COORDINATION.md`, `index.html` and `assets/js/reviews-feed.js` fetched back from the GitHub API at `cd72b5d` hash-match this branch's files.
+- **Live verification (after the build):**
+  - [`/?date=2026-08-26`](https://snapquast73-boop.github.io/PBP1/?date=2026-08-26) → 15 games · 15 final; every card links to `game.html?gamePk=…&date=2026-08-26`; logos/records/probables/W-L-S all render.
+  - [`/reviews.html?date=2026-08-26`](https://snapquast73-boop.github.io/PBP1/reviews.html?date=2026-08-26) → **identical to the reference site**: 10 Reviews · 8 Challenges · 2 Umpire reviews · 68 ABS challenges · 1 Boundary call · 0 Under review · 1 Runs at risk · 0 Scoring changes; 15 games · 78 tracked entries; the same per-row `STL: 0 manager challenges left now (1 used)`-style official counters, both-teams summaries, “score impact pending” boundary row and `⚠️ 1 run(s) at risk` row — now linking to **PBP1** game pages.
+  - [`/?date=2027-04-01`](https://snapquast73-boop.github.io/PBP1/?date=2027-04-01) → **8 games** for an upcoming date, all `Scheduled` with start times and venues — the future-game-day requirement, confirmed on the live site.
+  - [`/flagged.html`](https://snapquast73-boop.github.io/PBP1/flagged.html) → §1–§15 live, including the new §15 (R3-1…R3-9) and the upcoming-game-day proof; 115/115 rows carry an official source link.
 
 # §2 — Session `arena/fdd262f5-pbp1` board (verbatim, as merged on `main`)
 
