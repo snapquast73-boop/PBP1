@@ -123,6 +123,13 @@ appended below.
 The reference page and this one were read side by side for the same date; the only difference is the
 host in the links that point at this project's own game pages.
 
+### Follow-up PRs after this one (same branch, same session)
+
+| PR | Merge commit | Purpose | Pages |
+|---|---|---|---|
+| [#9](https://github.com/snapquast73-boop/PBP1/pull/9) | `5419ffb` | Record the merge, Pages build and live verification on this board and `flagged.html` §16 | `built` for `5419ffb`; post-deploy delivery check [run 47948716887](https://github.com/snapquast73-boop/PBP1/actions/runs/47948716887) **success** |
+| last | — | Clarify `flagged.html` C-U1: state that §15's official re-fetch and the row-for-row comparison with the reference site are what was verified, since this session issued no official MLB game-data request itself | see `pages/builds/latest` |
+
 ---
 
 ## Board sections from the sessions merged into `main` (verbatim)
