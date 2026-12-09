@@ -1772,12 +1772,30 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 
 | Task ID | Task | Status | Owning session | File scope | Official source / verification target |
 |---|---|---|---|---|---|
-| L-1 | Replace retrieval-time replay ordering/timestamps with official event timestamps; make event rows stable under polling/race conditions; keep raw payload fields out of the user-facing tracker | **in progress** | `arena/7c5e2634-pbp1` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/css/style.css` | [MLB StatsAPI play-by-play](https://statsapi.mlb.com/api/v1/game/824638/playByPlay) |
-| L-2 | Capture official before/after live game state for review events and persist changed live states with explicit event-time vs observed-time provenance | **in progress** | `arena/7c5e2634-pbp1` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/feed-log.js`, `server.mjs` | [MLB StatsAPI feed/live](https://statsapi.mlb.com/api/v1.1/game/824638/feed/live) |
-| L-3 | Keep official-scorer pending rulings and scoring changes in a separate persistent dashboard section while retaining alert-feed alerts and source links | **in progress** | `arena/7c5e2634-pbp1` | `reviews.html`, `assets/js/reviews-feed.js`, `assets/css/style.css`, `assets/js/feed-log.js` | [MLB eventTypes registry](https://statsapi.mlb.com/api/v1/eventTypes) · [MLB scoring changes](https://www.mlb.com/official-information/scoring-changes) |
-| L-4 | Add deterministic regression fixtures/checks and line-by-line verification notes; run all shipped suites | **in progress** | `arena/7c5e2634-pbp1` | `tools/smoke-test.mjs`, `tests/jsdom-render-test.mjs`, `docs/verification-report.md`, `flagged.html`, `README.md` | Official URLs embedded in each new verification row |
-| L-5 | Final integration: re-verify combined tree, build/link check, PR to `main`, merge, and confirm Pages deployment | **unclaimed** | final integration session | shared navigation/index and GitHub | [PBP1 GitHub Pages](https://snapquast73-boop.github.io/PBP1/) |
+| L-1 | Replace retrieval-time replay ordering/timestamps with official event timestamps; make event rows stable under polling/race conditions; keep raw payload fields out of the user-facing tracker | **done** | `arena/7c5e2634-pbp1` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/css/style.css` | [MLB StatsAPI play-by-play](https://statsapi.mlb.com/api/v1/game/824638/playByPlay) |
+| L-2 | Capture official before/after live game state for review events and persist changed live states with explicit event-time vs observed-time provenance | **done** | `arena/7c5e2634-pbp1` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/feed-log.js`, `assets/js/game.js`, `server.mjs` | [MLB StatsAPI feed/live](https://statsapi.mlb.com/api/v1.1/game/824638/feed/live) |
+| L-3 | Keep official-scorer pending rulings and scoring changes in a separate persistent dashboard section while retaining alert-feed alerts and source links | **done** | `arena/7c5e2634-pbp1` | `reviews.html`, `assets/js/reviews-feed.js`, `assets/css/style.css`, `assets/js/feed-log.js` | [MLB eventTypes registry](https://statsapi.mlb.com/api/v1/eventTypes) · [MLB scoring changes](https://www.mlb.com/official-information/scoring-changes) |
+| L-4 | Add deterministic regression fixtures/checks and line-by-line verification notes; run all shipped suites | **done** | `arena/7c5e2634-pbp1` | `tools/smoke-test.mjs`, `tests/jsdom-render-test.mjs`, `tests/README.md`, `docs/verification-report.md`, `flagged.html`, `README.md` | Official URLs embedded in each new verification row |
+| L-5 | Final integration: re-verify combined tree, build/link check, PR to `main`, merge, and confirm Pages deployment | **in progress** | `arena/7c5e2634-pbp1` | shared navigation/index and GitHub | [PBP1 GitHub Pages](https://snapquast73-boop.github.io/PBP1/) |
 
 ### Scope rule
 
 This session owns only the files listed above. Shared index/navigation and any file claimed by a later session remain untouched; requests for those files belong in this board. The implementation must leave unconfirmed values blank, label missing official event times as unverified, and link every published table row to an official source. The browser's local log is the persistence baseline on GitHub Pages; `server.mjs` is the optional shared-log backend.
+
+## Verification log — session `arena/7c5e2634-pbp1`
+
+| Date | Check | Result | Source / manual review |
+|---|---|---|---|
+| 2026-12-09 | `npm test` | **70 passed, 0 failed** | [PBP1 smoke test](https://github.com/snapquast73-boop/PBP1/blob/main/tools/smoke-test.mjs) |
+| 2026-12-09 | `node tests/run-all.mjs` | syntax OK · 48 local references · 8 bindings · **47/47 DOM checks** | [PBP1 test runner](https://github.com/snapquast73-boop/PBP1/blob/main/tests/run-all.mjs) |
+| 2026-12-09 | `node tests/props-provenance-test.mjs` | **5 passed, 0 failed** | [provenance test](https://github.com/snapquast73-boop/PBP1/blob/main/tests/props-provenance-test.mjs) |
+| 2026-12-09 | `node tools/restoration-check.mjs` | **ALL CHECKS PASSED** | [restoration check](https://github.com/snapquast73-boop/PBP1/blob/main/tools/restoration-check.mjs) |
+| 2026-12-09 | Changed runtime rows | raw `reviewType` / `inProgress` / `isOverturned` / `challengeTeamId` suppressed; official event time, source links, and state capture tested | [MLB reviewDetails shape](https://statsapi.mlb.com/api/v1/game/824638/playByPlay?fields=allPlays,about,reviewDetails,reviewType,isOverturned,inProgress,challengeTeamId) |
+| 2026-12-09 | Official scoring section | pending and scoring-change rows render separately, persist through localStorage, and carry direct play-by-play links | [eventTypes](https://statsapi.mlb.com/api/v1/eventTypes) · [official scoring changes](https://www.mlb.com/official-information/scoring-changes) |
+
+### Irregularities / items intentionally left unverified
+
+- MLB may omit a play/event timestamp. The UI displays `Event time not published` and never substitutes the retrieval time; the row's direct [official play-by-play source](https://statsapi.mlb.com/api/v1/game/824638/playByPlay) is the manual-review path.
+- The observed StatsAPI review/scoring shapes do not publish a per-event attribution for a later scoring reclassification. The UI leaves attribution unconfirmed; the general [MLB scoring-change record](https://www.mlb.com/official-information/scoring-changes) is informational, not an inferred attribution.
+- Request cadence is not an end-to-end latency measurement. Browser throttling, network conditions, API response time, and rate limiting can change observed latency; no latency number is claimed.
+- Routine ABS pitch challenges remain tracked but silent under the existing alert policy so the optional chime remains suitable for all-day use; non-routine review, pending-ruling, scoring-change, and run-at-risk alerts use the same chime.

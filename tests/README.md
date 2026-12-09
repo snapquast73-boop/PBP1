@@ -12,6 +12,7 @@ StatsAPI (see each fixture's `_provenance` block).
 | Same, live data | `node tests/jsdom-render-test.mjs --live` | identical page run, but every StatsAPI request goes to `https://statsapi.mlb.com` for real — the reproducible official-data check | [`statsapi.mlb.com`](https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=2026-08-28&hydrate=probablePitcher,linescore,decisions,review) |
 | Props provenance | `node tests/props-provenance-test.mjs` | every rendered `<table class="driver-table">` row has a verified official `statsapi.mlb.com` source link and zero fabricated values | [`tests/props-provenance-test.mjs`](https://github.com/snapquast73-boop/LIVPBP/blob/main/tests/props-provenance-test.mjs) |
 | Local server | `node server.mjs` then `curl localhost:8000/api/health` | the optional persistence backend (static files + feed-log GET/POST + SSE) | [`server.mjs`](https://github.com/snapquast73-boop/LIVPBP/blob/main/server.mjs) |
+| PBP1 replay update regressions | `npm test` | official event-time precedence, no retrieval-time substitution, stable event ordering, state-history persistence, separate official scoring log, source links and raw-payload suppression | [MLB play-by-play](https://statsapi.mlb.com/api/v1/game/824638/playByPlay) · [MLB feed/live](https://statsapi.mlb.com/api/v1.1/game/824638/feed/live) · [MLB eventTypes](https://statsapi.mlb.com/api/v1/eventTypes) |
 | All of the above | `node tests/run-all.mjs` | summarized pass/fail | [`tests/run-all.mjs`](https://github.com/snapquast73-boop/LIVPBP/blob/main/tests/run-all.mjs) |
 
 ```bash

@@ -647,6 +647,7 @@
             ? '<span>Challenged by ' + UI.esc(r.challenger) + (r.challengerRole ? ' (' + UI.esc(r.challengerRole) + ')' : '') + '</span>'
             : '') +
           '<span>' + UI.esc(r.outcome) + '</span>' +
+          '<span>' + UI.esc(r.eventTimestamp ? 'Event ' + new Date(r.eventTimestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : 'Event time not published') + '</span>' +
           '<a href="https://statsapi.mlb.com/api/v1/game/' + encodeURIComponent(state.gamePk) + '/playByPlay" target="_blank" rel="noopener" title="Official MLB StatsAPI play-by-play source">MLB API ↗</a>' +
         '</div>' +
         '<div class="review-title">' + UI.esc(r.batter.name || '') + ' vs ' + UI.esc(r.pitcher.name || '') + '</div>' +
@@ -672,9 +673,9 @@
           '<span>' + UI.esc(c.batter || '') + '</span></div>' +
         '<div class="feed-sub">Initial call: ' + UI.esc(c.from && c.from.description ? c.from.description : '') + '</div>' +
         '<div class="feed-sub">Final ruling: ' + UI.esc(c.to && c.to.description ? c.to.description : '') + '</div>' +
-        (c.scoreAfter ? '<div class="counter-note">Official score after the play: ' +
+        (c.scoreAfter && c.scoreAfter.away !== null && c.scoreAfter.home !== null ? '<div class="counter-note">Official score after the play: ' +
           UI.esc(c.scoreAfter.away) + '–' + UI.esc(c.scoreAfter.home) + '</div>' : '') +
-        '<div class="feed-irregular">Attribution: ' + UI.esc(c.attribution || 'Official scorer / Elias / club review') + '</div>' +
+        '<div class="feed-irregular">' + UI.esc(c.attribution || c.attributionNote || 'Attribution not published in the StatsAPI payload.') + '</div>' +
       '</div>';
     }).join('');
 

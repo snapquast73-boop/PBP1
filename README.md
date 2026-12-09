@@ -24,13 +24,15 @@ identifiers were adapted in the second, so the diff is easy to audit:
 | `404.html` | `<base>` resolves `/PBP1/` instead of `/LIVPBP/` | GitHub Pages serves this file for unmatched paths at any depth; the old prefix only worked on the upstream repo name. |
 | `package.json` | `homepage` → the PBP1 site | metadata only |
 | `tests/jsdom-render-test.mjs`, `tests/props-provenance-test.mjs`, `tests/link-check.mjs` | host/comment paths → `/PBP1/` | the tests render pages from their deployed URL |
+| `reviews.html`, `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/feed-log.js`, `assets/css/style.css`, `server.mjs` | PBP1 live-feed update (2026-12-09) | official event-time ordering, race-safe polling, live state snapshots, persistent official scoring log, and compact user-facing rows; see `COORDINATION.md` §5 |
+| `tools/smoke-test.mjs` | regression coverage for the PBP1 live-feed update | timestamp provenance, stable ordering, state persistence, official-log source links and raw-payload suppression |
 
-**No application logic was modified.** `index.html`, `game.html`, `reviews.html`, `flagged.html`,
-`assets/css/style.css`, all nine `assets/js/*.js` modules and `server.mjs` are the upstream bytes.
-The one content addition is a new §15 on `flagged.html` recording this copy's own re-verification,
-plus this README header.
+The initial runtime was a byte-identical copy; this branch now adds the scoped PBP1 live-feed update
+listed above. `index.html`, `game.html`, the historical audit tables and upstream provenance remain
+unchanged. New or changed claims are recorded with source links in `docs/verification-report.md` and
+`flagged.html` §17.
 
-## Verification of the copy (2026-12-07)
+## Baseline verification of the copy (2026-12-07)
 
 Re-fetched from official MLB sources in this pass — full log with every request linked in
 [`COORDINATION.md`](COORDINATION.md) and on [`flagged.html`](flagged.html) §15:
@@ -43,9 +45,10 @@ Re-fetched from official MLB sources in this pass — full log with every reques
   [2027-04-01](https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=2027-04-01&hydrate=probablePitcher,linescore,decisions,review)
   slate: 8/8 cards, “Apr 1, 2027” label, every card a `game.html?gamePk=…&date=2027-04-01` deep
   link, replay feed empty-state, zero uncaught errors.
-- Suites on the copy: `npm test` **64/64** · `node tests/run-all.mjs` **4/4 suites (47 jsdom checks)**
-  · `node tools/restoration-check.mjs` **ALL CHECKS PASSED** · `node tests/props-provenance-test.mjs`
-  **5/5** · `flagged.html` **115/115** rows carry an official source link.
+- Baseline suites on the copy: `npm test` **64/64** · `node tests/run-all.mjs` **4/4 suites (47 jsdom checks)**
+  · `node tests/props-provenance-test.mjs` **5/5** · `flagged.html` **115/115** rows carry an official source link.
+- PBP1 live-feed update suites: `npm test` **70/70** · `node tests/run-all.mjs` **4/4 suites (47 jsdom checks)**
+  · `node tools/restoration-check.mjs` **ALL CHECKS PASSED** · `flagged.html` §17 rows are source-linked.
 
 ### Known, non-blocking caveats (all published on `flagged.html` §15)
 
@@ -57,11 +60,31 @@ Re-fetched from official MLB sources in this pass — full log with every reques
 4. The hit forecast is a transparent estimate by this project, not an MLB figure (R3-4, R3-5).
 5. On GitHub Pages the feed log is browser-local; the shared log needs `node server.mjs` (R3-7).
 
+## PBP1 live-feed update (2026-12-09)
+
+The replay feed now uses official MLB play/event timestamps when they are present, keeps rows in
+stable newest-event-first order instead of resorting on every poll, and rejects stale out-of-order
+responses. It captures the official score, inning, count, outs, batter, pitcher, runner movements,
+wording and state before/after a review when the payload exposes them. Retrieval time is retained
+only as separately labelled audit metadata; it is never shown as the event time.
+
+Official-scorer pending rulings and observed scoring reclassifications are retained in the browser's
+per-date log and displayed in a separate **Official scoring log** section. The page still alerts on
+new non-routine review/pending/scoring events with the existing pleasant raindrop chime; routine
+ABS pitch challenges remain silent by design so the sound can be left on through a full game day.
+The optional `node server.mjs` adds shared disk persistence and SSE; GitHub Pages uses localStorage.
+
+Every row links to the official MLB play-by-play endpoint. If MLB does not publish a timestamp or
+an attribution in a payload, the UI leaves that value blank and labels it unverified. The complete
+line-by-line source table is in [`docs/verification-report.md`](docs/verification-report.md) §17,
+with irregularities on [`flagged.html`](flagged.html) §17 and the task/verification log in
+[`COORDINATION.md`](COORDINATION.md) §5.
+
 ## Running it
 
 ```bash
 node server.mjs            # static site + optional local feed-log persistence, http://localhost:8000
-npm ci && npm test         # 64 app checks
+npm ci && npm test         # 70 app checks
 node tests/run-all.mjs     # syntax, links, contract bindings, jsdom render
 node tools/restoration-check.mjs
 ```
@@ -72,9 +95,9 @@ It also runs from `file://` — there are no modules, no bundler, no API key.
 
 # Upstream project documentation (unchanged)
 
-The text below is the upstream `LIVPBP` README at `5c02527`, reproduced as-is. Everything it says
-about the app's behaviour applies to this copy; only the deployment identifiers differ, as listed
-above.
+The text below is the upstream `LIVPBP` README at `5c02527`, reproduced as-is. It documents the
+baseline copy; the scoped PBP1 live-feed update above takes precedence where it adds event-time
+ordering, state capture, persistence, or the separate official scoring log.
 
 # ⚾ MLB Live PBP — Live MLB Scoreboard & Play-by-Play
 
@@ -101,14 +124,16 @@ above.
 > the reference site at [snapquast73-boop.github.io/LIVPBP](https://snapquast73-boop.github.io/LIVPBP/reviews.html?date=2026-08-26) —
 > republished at its own Pages site, **[snapquast73-boop.github.io/PBP1](https://snapquast73-boop.github.io/PBP1/)**.
 > All 40 non-`.git` files were imported byte-for-byte (SHA-256 manifest compared file by file), so the
-> runtime app (`*.html`, `assets/`) is **identical** to the reference site's.
+> runtime app (`*.html`, `assets/`) was **identical** to the reference site's at the initial copy;
+> the scoped PBP1 live-feed update is recorded below.
 >
-> Only deployment-specific URLs were changed: the `404.html` project-root resolution (now generic, no
-> repo name hard-coded), `package.json` `homepage`, the test-harness page URLs, and the links below that
-> point at *this* repository's own site. Historical verification records (`docs/`, `audit/`,
-> `flagged.html` tables, and the upstream board quoted in `COORDINATION.md`) still cite `LIVPBP`
-> because they document that repository's evidence — those citations are the provenance and were not
-> rewritten. See `COORDINATION.md` for the copy task board, the sessions involved and every check run.
+> Only deployment-specific URLs were changed in the initial copy: the `404.html` project-root
+> resolution (now generic, no repo name hard-coded), `package.json` `homepage`, the test-harness page
+> URLs, and the links below that point at *this* repository's own site. Historical verification records
+> (`docs/`, `audit/`, `flagged.html` tables, and the upstream board quoted in `COORDINATION.md`) still
+> cite `LIVPBP` because they document that repository's evidence — those citations are the provenance
+> and were not rewritten. The scoped PBP1 live-feed update (2026-12-09) is documented in `COORDINATION.md`
+> §5 and the new verification rows in `docs/verification-report.md` / `flagged.html` §17.
 
 > ### 🛑 **CHECKPOINT NOTICE: `v1.0.0-stable-checkpoint`** 🛑
 > **This tag marks a safe, working baseline of the code. If any experimental changes break the app, you can instantly revert back to this stable state by running:**

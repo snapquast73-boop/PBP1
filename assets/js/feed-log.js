@@ -33,6 +33,8 @@
       entries: [],
       order: [],
       snapshots: {},
+      stateHistory: {},
+      latestStates: {},
       irregularities: {},
       grace: {},
       settled: [],
@@ -63,6 +65,46 @@
     storageSet(INDEX_KEY, JSON.stringify(sorted));
   }
 
+  var MAX_STATE_HISTORY_PER_GAME = 2000;
+
+  function normalizeStateHistory(raw) {
+    if (!raw || typeof raw !== 'object') return {};
+    var out = {};
+    Object.keys(raw).forEach(function (gamePk) {
+      if (!Array.isArray(raw[gamePk])) return;
+      out[gamePk] = raw[gamePk].filter(function (row) {
+        return row && typeof row === 'object';
+      }).slice(-MAX_STATE_HISTORY_PER_GAME);
+    });
+    return out;
+  }
+
+  function mergeStateHistory(a, b) {
+    var out = {};
+    var keys = Object.create(null);
+    [a || {}, b || {}].forEach(function (source) {
+      Object.keys(source).forEach(function (gamePk) {
+        keys[gamePk] = true;
+        var rows = Array.isArray(source[gamePk]) ? source[gamePk] : [];
+        var target = out[gamePk] || [];
+        rows.forEach(function (row) {
+          if (!row || typeof row !== 'object') return;
+          var signature = row.signature || [row.eventTimestamp || '', row.eventTimeMs || '', row.observedAt || '', row.score && row.score.away, row.score && row.score.home, row.inning, row.count && row.count.balls, row.count && row.count.strikes, row.count && row.count.outs, row.batter && row.batter.id, row.pitcher && row.pitcher.id].join('|');
+          if (!target.some(function (existing) { return existing && (existing.signature || '') === signature; })) {
+            target.push(Object.assign({}, row, { signature: signature }));
+          }
+        });
+        out[gamePk] = target.sort(function (x, y) {
+          var xe = Number(x && x.eventTimeMs);
+          var ye = Number(y && y.eventTimeMs);
+          if (isFinite(xe) && isFinite(ye) && xe !== ye) return xe - ye;
+          return (Number(x && x.observedAtMs) || 0) - (Number(y && y.observedAtMs) || 0);
+        }).slice(-MAX_STATE_HISTORY_PER_GAME);
+      });
+    });
+    return out;
+  }
+
   function normalize(payload, date) {
     if (!payload || typeof payload !== 'object') return emptyPayload(date);
     return {
@@ -72,6 +114,8 @@
       entries: Array.isArray(payload.entries) ? payload.entries.filter(Boolean) : [],
       order: Array.isArray(payload.order) ? payload.order.slice() : [],
       snapshots: (payload.snapshots && typeof payload.snapshots === 'object') ? payload.snapshots : {},
+      stateHistory: normalizeStateHistory(payload.stateHistory),
+      latestStates: (payload.latestStates && typeof payload.latestStates === 'object') ? payload.latestStates : {},
       irregularities: (payload.irregularities && typeof payload.irregularities === 'object') ? payload.irregularities : {},
       grace: (payload.grace && typeof payload.grace === 'object') ? payload.grace : {},
       settled: Array.isArray(payload.settled) ? payload.settled.slice() : [],
@@ -112,7 +156,19 @@
         Number(entry.firstSeen) || Number(prev.firstSeen) || Date.now()
       );
       merged.lastSeen = Math.max(Number(prev.lastSeen) || 0, Number(entry.lastSeen) || 0);
-      if (prev.review && entry.review) merged.review = Object.assign({}, prev.review, entry.review);
+      if (prev.review && entry.review) {
+        merged.review = Object.assign({}, prev.review, entry.review);
+        ['stateBefore', 'beforeDescription'].forEach(function (field) {
+          if (prev.review[field] && !entry.review[field]) merged.review[field] = prev.review[field];
+        });
+        if (prev.review.stateAfter && !entry.review.stateAfter) merged.review.stateAfter = prev.review.stateAfter;
+      }
+      if (prev.scoreTracker && entry.scoreTracker) {
+        merged.scoreTracker = Object.assign({}, prev.scoreTracker, entry.scoreTracker);
+        if (prev.scoreTracker.before && !entry.scoreTracker.before) merged.scoreTracker.before = prev.scoreTracker.before;
+      }
+      if (prev.eventTimestamp && !entry.eventTimestamp) merged.eventTimestamp = prev.eventTimestamp;
+      if (prev.eventTimeMs !== undefined && (entry.eventTimeMs === undefined || entry.eventTimeMs === null)) merged.eventTimeMs = prev.eventTimeMs;
       map[key] = merged;
     }
 
@@ -140,6 +196,15 @@
       irregularities[pk] = combined.slice(-30);
     });
 
+    var stateHistory = mergeStateHistory(base.stateHistory, add.stateHistory);
+    var latestStates = Object.assign({}, base.latestStates);
+    Object.keys(add.latestStates).forEach(function (gamePk) {
+      var current = latestStates[gamePk];
+      var candidate = add.latestStates[gamePk];
+      if (!current || (Number(candidate && candidate.observedAtMs) || 0) >= (Number(current.observedAtMs) || 0)) {
+        latestStates[gamePk] = candidate;
+      }
+    });
     var grace = Object.assign({}, base.grace, add.grace);
     var settledSet = Object.create(null);
     base.settled.concat(add.settled).forEach(function (s) { settledSet[s] = true; });
@@ -151,6 +216,8 @@
       entries: mergedEntries,
       order: mergedEntries.map(entryKey),
       snapshots: snapshots,
+      stateHistory: stateHistory,
+      latestStates: latestStates,
       irregularities: irregularities,
       grace: grace,
       settled: Object.keys(settledSet),

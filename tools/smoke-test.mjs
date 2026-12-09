@@ -466,6 +466,33 @@ console.log('\n[1] reviews.js — review parsing against verified payload shapes
     assert(w.Reviews.counterRegression(null, { away: { used: 1 } }) === null, 'missing previous reading must not be invented');
   });
 
+  await check('official event timestamps and captured state use play time, not retrieval time', async () => {
+    const timedPlay = play(90, {
+      about: {
+        atBatIndex: 90, inning: 9, halfInning: 'top', isTopInning: true,
+        isComplete: true, startTime: '2026-08-28T22:10:00Z', endTime: '2026-08-28T22:10:04Z',
+      },
+      result: { eventType: 'single', description: 'Official timed single.', awayScore: 4, homeScore: 3, isOut: false },
+      count: { balls: 2, strikes: 1, outs: 1 },
+      playEvents: [{ index: 0, isPitch: true, startTime: '2026-08-28T22:10:03Z', count: { balls: 2, strikes: 1, outs: 1 }, reviewDetails: { inProgress: true, isOverturned: false, reviewType: 'MA', challengeTeamId: 136 } }],
+    });
+    const row = w.Reviews.extractReviews([timedPlay], {
+      gamePk: 823109, feed: {}, teams: { away: { id: 136, name: 'Seattle Mariners' }, home: { id: 142, name: 'Minnesota Twins' } },
+    })[0];
+    assert(row.eventTimestamp === '2026-08-28T22:10:03Z', 'must prefer the official pitch timestamp, got ' + row.eventTimestamp);
+    assert(row.eventTimeSource === 'playEvents.startTime', 'wrong timestamp source: ' + row.eventTimeSource);
+    assert(row.state && row.state.score.away === 4 && row.state.count.outs === 1, 'official state fields missing: ' + JSON.stringify(row.state));
+    assert(!row.state.observedAt, 'parser output must not invent a retrieval timestamp');
+  });
+
+  await check('missing official event time stays blank instead of using retrieval time', async () => {
+    const row = w.Reviews.extractReviews([play(91, {
+      about: { atBatIndex: 91, inning: 9, halfInning: 'bottom', isTopInning: false, isComplete: true, hasReview: true },
+      reviewDetails: { inProgress: false, isOverturned: false, reviewType: 'MA', challengeTeamId: 142 },
+    })], { gamePk: 823109, teams: { away: { id: 136 }, home: { id: 142 } } })[0];
+    assert(row.eventTimestamp === null && row.eventTimeMs === null, 'missing official time must remain null');
+  });
+
   dom.window.close();
 }
 
@@ -662,6 +689,55 @@ console.log('\n[5] reviews.html — the all-games Replay Feed');
     assert(dom.window.ReplayFeed.state.notifyOn === true, 'notification toggle did not flip');
   });
 
+  await check('official scoring log is separate, persistent, and source-linked', () => {
+    const panel = doc.getElementById('official-log-panel');
+    assert(panel && doc.getElementById('official-log-list'), 'official log panel missing');
+    const panelText = text(panel);
+    assert(/Official scoring log/.test(panelText) && /pending/.test(panelText), 'official log copy missing: ' + panelText);
+    assert(doc.querySelectorAll('#official-log-list a[href*="statsapi.mlb.com/api/v1/game/"]').length >= 1,
+      'official log rows must carry an official MLB source link');
+    const dateKey = 'mlbp.feedlog.' + dom.window.ReplayFeed.state.date;
+    const raw = JSON.parse(dom.window.localStorage.getItem(dateKey));
+    assert(raw && raw.stateHistory && typeof raw.stateHistory === 'object', 'state history was not persisted for ' + dateKey);
+    assert(raw.latestStates && typeof raw.latestStates === 'object', 'latest live state was not persisted');
+  });
+
+  await check('replay rows use event time and stay free of raw review payload bloat', () => {
+    dom.window.ReplayFeed.setFilter('all');
+    const html = text(doc.getElementById('feed-list'));
+    assert(/Event time not published|Event /.test(html), 'event-time label missing');
+    assert(!/reviewType|challengeTeamId|inProgress false|isOverturned false/.test(html),
+      'raw reviewDetails fields leaked into the user-facing feed');
+    assert(!/Before-review score was not observed/.test(html),
+      'retrieval-context before-score note should stay out of the user-facing tracker');
+    assert(/Official game state captured/.test(html), 'captured before/after state disclosure missing');
+  });
+
+  await check('feed order is event-time based, not last retrieval time', () => {
+    const st = dom.window.ReplayFeed.state;
+    const base = {
+      kind: 'scoring_change', gamePk: 823109, matchupLabel: 'SEA @ MIN',
+      review: { typeLabel: 'Official Scoring Change', family: 'scoring', outcome: 'Reclassified', isABS: false, isBoundary: false, runsAtRiskCount: 0, inningLabel: 'Top 1', batter: { name: 'Order Test' }, pitcher: { name: '' } },
+      change: { from: { description: 'older call' }, to: { description: 'older final' }, attributionNote: 'not published' },
+      eventTimestamp: '2026-09-15T22:00:00Z', eventTimeMs: Date.parse('2026-09-15T22:00:00Z'), lastSeen: Date.now() + 100000,
+    };
+    const newer = JSON.parse(JSON.stringify(base));
+    newer.id = 'order-newer';
+    newer.change.to.description = 'newer final';
+    newer.eventTimestamp = '2026-09-15T23:00:00Z';
+    newer.eventTimeMs = Date.parse(newer.eventTimestamp);
+    newer.lastSeen = 1;
+    base.id = 'order-older';
+    st.entries.push(base, newer);
+    st.filter = 'scoring';
+    dom.window.ReplayFeed.setFilter('scoring');
+    const rows = [...doc.querySelectorAll('#feed-list .feed-row:not(.flagged-row)')];
+    assert(rows.length === 2, 'expected two seeded scoring rows, got ' + rows.length);
+    assert(text(rows[0]).includes('newer final'), 'newer official event must be first: ' + text(rows[0]));
+    st.entries = st.entries.filter((entry) => entry.id !== 'order-older' && entry.id !== 'order-newer');
+    dom.window.ReplayFeed.setFilter('all');
+  });
+
   dom.window.close();
 }
 
@@ -689,6 +765,15 @@ console.log('\n[6] feed-log.js — merge semantics');
     const b = { v: 1, date: 'd', entries: [], order: [], snapshots: {}, irregularities: { 1: ['note b'] }, grace: {}, settled: [] };
     const merged = dom.window.FeedLog.mergePayloads(a, b, 'd');
     assert(merged.irregularities[1].length === 2, 'notes were lost: ' + JSON.stringify(merged.irregularities[1]));
+  });
+
+  await check('state-history merge is bounded and does not discard distinct official states', () => {
+    const row = (signature, observedAtMs) => ({ signature, observedAtMs, eventTimestamp: '2026-09-15T22:00:00Z', score: { away: 1, home: 0 } });
+    const a = { v: 1, date: 'd', entries: [], stateHistory: { 1: [row('a', 1)] }, latestStates: { 1: row('a', 1) } };
+    const b = { v: 1, date: 'd', entries: [], stateHistory: { 1: [row('b', 2)] }, latestStates: { 1: row('b', 2) } };
+    const merged = dom.window.FeedLog.mergePayloads(a, b, 'd');
+    assert(merged.stateHistory[1].length === 2, 'distinct state observations were lost');
+    assert(merged.latestStates[1].signature === 'b', 'latest live state was not retained');
   });
 
   dom.window.close();

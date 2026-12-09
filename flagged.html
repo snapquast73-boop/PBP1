@@ -1192,6 +1192,93 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
       </tbody>
     </table>
 
+    <h2 id="live-update-2026-12-09">17. PBP1 live replay update (session <code>7c5e2634</code>, 2026-12-09)</h2>
+    <p class="flagged-intro">
+      This section is the line-by-line review of the scoped live-feed update. Runtime rows use the
+      official MLB play-by-play link below each event. If MLB does not publish an event timestamp in
+      a payload, the value is intentionally blank in the UI; the browser retrieval time is never
+      presented as the event time. Fresh game values remain live API data, not hand-entered values.
+    </p>
+    <table class="verify">
+      <thead>
+        <tr><th>#</th><th>Item</th><th>Value</th><th>Finding / handling</th><th>Official source</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>L-1</td>
+          <td class="wrap">Replay event timestamp</td>
+          <td class="wrap"><em>blank when no official play timestamp is present</em></td>
+          <td class="wrap">The parser reads only StatsAPI play/event timestamps. It displays “Event time not published” rather than `lastSeen` or another retrieval-time substitute.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/824638/playByPlay?fields=allPlays,about,atBatIndex,playEvents,startTime,endTime,reviewDetails,reviewType" target="_blank" rel="noopener">MLB play-by-play</a></td>
+          <td class="status-ok">Implemented / blank-safe</td>
+        </tr>
+        <tr>
+          <td>L-2</td>
+          <td class="wrap">Replay ordering</td>
+          <td class="wrap"><em>no inferred event value</em></td>
+          <td class="wrap">Rows sort by official event time, then official at-bat/event sequence. A refresh of an existing row does not move it to the top; request sequence guards reject stale responses.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/824638/playByPlay" target="_blank" rel="noopener">MLB play-by-play</a> · <a href="https://github.com/snapquast73-boop/PBP1/blob/main/assets/js/reviews-feed.js" target="_blank" rel="noopener">feed implementation</a></td>
+          <td class="status-ok">Regression-tested</td>
+        </tr>
+        <tr>
+          <td>L-3</td>
+          <td class="wrap">Official before/after live state capture</td>
+          <td class="wrap"><em>only fields published in each observation</em></td>
+          <td class="wrap">Review rows capture score, inning/half, count, outs, batter, pitcher, runners, event type, official wording and event timestamp when supplied. `stateBefore` is only the first in-progress observation; a page opened after a ruling does not invent one. `observedAt` is stored separately for audit.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1.1/game/824638/feed/live?fields=gameData,status,liveData,plays,allPlays,currentPlay,linescore" target="_blank" rel="noopener">MLB feed/live</a> · <a href="https://statsapi.mlb.com/api/v1/game/824638/playByPlay?fields=allPlays,about,playEvents,result,count,matchup,runners" target="_blank" rel="noopener">MLB play-by-play</a></td>
+          <td class="status-ok">Implemented / missing fields stay blank</td>
+        </tr>
+        <tr>
+          <td>L-4</td>
+          <td class="wrap">Persistent live-state history</td>
+          <td class="wrap"><em>stateHistory / latestStates</em></td>
+          <td class="wrap">The browser log persists distinct official state observations across refreshes. The optional server log merges them and pushes accepted writes by SSE. History is bounded per game so storage pressure is visible rather than unbounded.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/assets/js/feed-log.js" target="_blank" rel="noopener">feed-log.js</a> · <a href="https://github.com/snapquast73-boop/PBP1/blob/main/server.mjs" target="_blank" rel="noopener">server.mjs</a></td>
+          <td class="status-ok">Regression-tested</td>
+        </tr>
+        <tr>
+          <td>L-5</td>
+          <td class="wrap">Official scoring log section</td>
+          <td class="wrap"><em>blank until an official pending/change row is observed</em></td>
+          <td class="wrap">Official-scorer pending rulings and scoring changes appear in a separate persistent section while remaining alert-feed entries. Only `os_ruling_pending_primary` and `os_ruling_pending_prior` are accepted; no hit/error outcome is inferred.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/eventTypes" target="_blank" rel="noopener">MLB eventTypes</a> · <a href="https://www.mlb.com/official-information/scoring-changes" target="_blank" rel="noopener">MLB scoring changes</a></td>
+          <td class="status-ok">Implemented / source-linked</td>
+        </tr>
+        <tr>
+          <td>L-6</td>
+          <td class="wrap">Scoring-change attribution</td>
+          <td class="wrap"><em>blank — not published in observed StatsAPI payload</em></td>
+          <td class="wrap">Initial/final official wording is shown when present. The UI no longer claims every diff was made by a particular organization; the general MLB scoring-change page is provided for manual review.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/824638/playByPlay?fields=allPlays,about,result,count,runners" target="_blank" rel="noopener">MLB play-by-play</a> · <a href="https://www.mlb.com/official-information/scoring-changes" target="_blank" rel="noopener">MLB scoring changes</a></td>
+          <td class="status-unverified">Unverified per event</td>
+        </tr>
+        <tr>
+          <td>L-7</td>
+          <td class="wrap">Latency and response-race handling</td>
+          <td class="wrap"><em>no end-to-end latency value asserted</em></td>
+          <td class="wrap">An official status projection is swept separately; a changed review status triggers an out-of-band fetch, and per-game request sequence guards prevent stale responses from overwriting newer observations. Actual latency varies by browser, network and MLB service.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/gameStatus" target="_blank" rel="noopener">MLB status registry</a> · <a href="https://statsapi.mlb.com/api/v1/schedule?sportId=1&amp;date=2026-08-28&amp;fields=dates,games,gamePk,status,statusCode,detailedState" target="_blank" rel="noopener">MLB schedule status</a></td>
+          <td class="status-ok">Implemented / latency unmeasured</td>
+        </tr>
+        <tr>
+          <td>L-8</td>
+          <td class="wrap">Technical payload bloat in the user-facing tracker</td>
+          <td class="wrap"><em>raw reviewDetails fields not shown</em></td>
+          <td class="wrap">The parser still reads official `reviewDetails`, but the feed shows the official label, reason, wording, state and source link—not the raw `reviewType`, `inProgress`, `isOverturned`, `challengeTeamId` object. The page-open-after-ruling before-score note remains in the audit log, not the tracker.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/824638/playByPlay?fields=allPlays,about,reviewDetails,reviewType,isOverturned,inProgress,challengeTeamId" target="_blank" rel="noopener">MLB reviewDetails shape</a></td>
+          <td class="status-ok">Regression-tested</td>
+        </tr>
+        <tr>
+          <td>L-9</td>
+          <td class="wrap">PBP1 update regression suites</td>
+          <td class="wrap"><em>70 smoke checks · 47 DOM checks · 5 provenance checks</em></td>
+          <td class="wrap">All shipped local suites passed after the update. These are code/fixture checks and do not replace a fresh live MLB-data audit.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/tools/smoke-test.mjs" target="_blank" rel="noopener">smoke test</a> · <a href="https://github.com/snapquast73-boop/PBP1/blob/main/tests/run-all.mjs" target="_blank" rel="noopener">test runner</a></td>
+          <td class="status-ok">Verified locally</td>
+        </tr>
+      </tbody>
+    </table>
+
   </main>
 
   <footer class="site-footer">

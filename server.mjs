@@ -77,6 +77,31 @@ function readLogFromDisk(dateStr) {
   }
 }
 
+const MAX_STATE_HISTORY_PER_GAME = 2000;
+
+function mergeStateHistory(existing, incoming) {
+  const out = {};
+  for (const source of [existing || {}, incoming || {}]) {
+    for (const [gamePk, rows] of Object.entries(source)) {
+      const target = out[gamePk] || [];
+      for (const row of Array.isArray(rows) ? rows : []) {
+        if (!row || typeof row !== 'object') continue;
+        const signature = row.signature || [row.eventTimestamp || '', row.eventTimeMs || '', row.score?.away, row.score?.home, row.inning, row.count?.balls, row.count?.strikes, row.count?.outs, row.batter?.id, row.pitcher?.id].join('|');
+        if (!target.some((prior) => prior && (prior.signature || '') === signature)) {
+          target.push({ ...row, signature });
+        }
+      }
+      out[gamePk] = target.sort((a, b) => {
+        const ae = Number(a?.eventTimeMs);
+        const be = Number(b?.eventTimeMs);
+        if (Number.isFinite(ae) && Number.isFinite(be) && ae !== be) return ae - be;
+        return (Number(a?.observedAtMs) || 0) - (Number(b?.observedAtMs) || 0);
+      }).slice(-MAX_STATE_HISTORY_PER_GAME);
+    }
+  }
+  return out;
+}
+
 /**
  * Merge an incoming feed log into an existing disk log idempotently.
  * Preserves all distinct rows, baselines, history chains, and irregularities.
@@ -91,6 +116,8 @@ function mergeFeedLogPayloads(existing, incoming, dateStr) {
       entries: Array.isArray(incoming.entries) ? incoming.entries : [],
       order: Array.isArray(incoming.order) ? incoming.order : [],
       snapshots: (incoming.snapshots && typeof incoming.snapshots === 'object') ? incoming.snapshots : {},
+      stateHistory: (incoming.stateHistory && typeof incoming.stateHistory === 'object') ? incoming.stateHistory : {},
+      latestStates: (incoming.latestStates && typeof incoming.latestStates === 'object') ? incoming.latestStates : {},
       irregularities: (incoming.irregularities && typeof incoming.irregularities === 'object') ? incoming.irregularities : {},
       grace: (incoming.grace && typeof incoming.grace === 'object') ? incoming.grace : {},
       settled: Array.isArray(incoming.settled) ? incoming.settled : [],
@@ -127,15 +154,28 @@ function mergeFeedLogPayloads(existing, incoming, dateStr) {
       if (!orderList.includes(k)) orderList.push(k);
     } else {
       // Merge: prefer most complete / latest seen; preserve top-level fields (id, kind, change, pending, scoreTracker)
+      const mergedReview = (prev.review || e.review) ? { ...(prev.review || {}), ...(e.review || {}) } : undefined;
+      if (mergedReview && prev.review && e.review) {
+        for (const field of ['stateBefore', 'beforeDescription']) {
+          if (prev.review[field] && !e.review[field]) mergedReview[field] = prev.review[field];
+        }
+        if (prev.review.stateAfter && !e.review.stateAfter) mergedReview.stateAfter = prev.review.stateAfter;
+      }
       const mergedEntry = {
         ...prev,
         ...e,
         gamePk: e.gamePk ?? prev.gamePk,
-        review: (prev.review || e.review) ? { ...(prev.review || {}), ...(e.review || {}) } : undefined,
+        review: mergedReview,
         firstSeen: Math.min(prev.firstSeen || e.firstSeen || now, e.firstSeen || prev.firstSeen || now),
         lastSeen: Math.max(prev.lastSeen || 0, e.lastSeen || 0, now),
         matchupLabel: e.matchupLabel || prev.matchupLabel || null,
       };
+      if (prev.scoreTracker && e.scoreTracker) {
+        mergedEntry.scoreTracker = { ...prev.scoreTracker, ...e.scoreTracker };
+        if (prev.scoreTracker.before && !e.scoreTracker.before) mergedEntry.scoreTracker.before = prev.scoreTracker.before;
+      }
+      if (prev.eventTimestamp && !e.eventTimestamp) mergedEntry.eventTimestamp = prev.eventTimestamp;
+      if (prev.eventTimeMs !== undefined && e.eventTimeMs == null) mergedEntry.eventTimeMs = prev.eventTimeMs;
       // For scoring change: preserve longer history if present
       if (prev.review && prev.review.history && (!e.review.history || e.review.history.length < prev.review.history.length)) {
         mergedEntry.review.history = prev.review.history;
@@ -169,6 +209,15 @@ function mergeFeedLogPayloads(existing, incoming, dateStr) {
     });
   }
 
+  const mergedStateHistory = mergeStateHistory(existing.stateHistory, incoming.stateHistory);
+  const mergedLatestStates = { ...(existing.latestStates || {}) };
+  for (const [gamePk, candidate] of Object.entries(incoming.latestStates || {})) {
+    const current = mergedLatestStates[gamePk];
+    if (!current || (Number(candidate?.observedAtMs) || 0) >= (Number(current?.observedAtMs) || 0)) {
+      mergedLatestStates[gamePk] = candidate;
+    }
+  }
+
   // Merge grace
   const mergedGrace = { ...(existing.grace || {}), ...(incoming.grace || {}) };
 
@@ -185,6 +234,8 @@ function mergeFeedLogPayloads(existing, incoming, dateStr) {
     entries: orderList.map((k) => entryMap.get(k)).filter(Boolean),
     order: orderList,
     snapshots: mergedSnapshots,
+    stateHistory: mergedStateHistory,
+    latestStates: mergedLatestStates,
     irregularities: mergedIrregularities,
     grace: mergedGrace,
     settled: [...settledSet],
@@ -342,6 +393,8 @@ const server = http.createServer((req, res) => {
         entries: [],
         order: [],
         snapshots: {},
+        stateHistory: {},
+        latestStates: {},
         irregularities: {},
         grace: {},
         settled: [],
