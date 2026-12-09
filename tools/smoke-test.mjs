@@ -836,37 +836,40 @@ console.log('\n[10] live-API shape & replay-audit regressions (1f908513 / RR-01.
     assert(d.reason === 'Close play at 1st', 'MF fallback reason missing, got ' + d.reason);
 
     const rows = w.Reviews.extractReviews([
-      /* Game 823243 atBatIndex 54 shape: 2 non-pitch actions precede 3 pitches; pitchNumber is 3. */
+      /* Game 823243 atBatIndex 54: official PBP timestamps and pitchNumber are
+       * copied from StatsAPI; reviewDetails is overlaid synthetically for this parser test. */
       play(54, {
-        about: { atBatIndex: 54, inning: 7, halfInning: 'top', isTopInning: true, isComplete: true, hasReview: true, startTime: '2026-09-10T20:11:52.107Z', endTime: '2026-09-10T20:13:11.129Z' },
+        about: { atBatIndex: 54, inning: 8, halfInning: 'top', isTopInning: true, isComplete: true, hasReview: true, startTime: '2026-03-27T22:44:49.963Z', endTime: '2026-03-27T22:46:09.880Z' },
         playEvents: [
           { index: 0, isPitch: false, details: { description: 'Pitcher Step Off' } },
           { index: 1, isPitch: false, details: { description: 'Pickoff Attempt 1B' } },
           { index: 2, isPitch: true, pitchNumber: 1, count: { balls: 1, strikes: 0, outs: 1 }, details: { description: 'Ball' } },
           { index: 3, isPitch: true, pitchNumber: 2, count: { balls: 1, strikes: 1, outs: 1 }, details: { description: 'Called Strike' } },
-          { index: 4, isPitch: true, pitchNumber: 3, startTime: '2026-09-10T20:11:54.295Z', endTime: '2026-09-10T20:11:57.455Z', count: { balls: 1, strikes: 2, outs: 1 }, details: { description: 'Called Strike' },
-            reviewDetails: { isOverturned: false, inProgress: false, reviewType: 'MJ', challengeTeamId: 136 } },
+          { index: 4, isPitch: true, pitchNumber: 3, startTime: '2026-03-27T22:45:23.449Z', endTime: '2026-03-27T22:45:50.449Z', count: { balls: 1, strikes: 2, outs: 1 }, details: { description: 'Called Strike' },
+            reviewDetails: { isOverturned: false, inProgress: false, reviewType: 'MJ', challengeTeamId: 137 } },
         ],
       }),
       /* PA-ending ABS strikeout where MLB attaches reviewDetails on play.reviewDetails. */
       play(86, {
-        about: { atBatIndex: 86, inning: 9, halfInning: 'bottom', isTopInning: false, isComplete: true, hasReview: true, startTime: '2026-09-10T20:11:52.107Z', endTime: '2026-09-10T20:13:11.129Z' },
-        reviewDetails: { isOverturned: false, inProgress: false, reviewType: 'MJ', challengeTeamId: 142 },
+        about: { atBatIndex: 86, inning: 9, halfInning: 'bottom', isTopInning: false, isComplete: true, hasReview: true },
+        reviewDetails: { isOverturned: false, inProgress: false, reviewType: 'MJ', challengeTeamId: 147 },
         playEvents: [
           { index: 0, isPitch: true, pitchNumber: 1, count: { balls: 0, strikes: 1, outs: 2 }, details: { description: 'Swinging Strike' } },
           { index: 1, isPitch: true, pitchNumber: 2, count: { balls: 0, strikes: 2, outs: 2 }, details: { description: 'Foul' } },
           { index: 2, isPitch: true, pitchNumber: 3, count: { balls: 0, strikes: 3, outs: 2 }, details: { description: 'Called Strike' } },
         ],
       }),
-    ], { gamePk: 823243, teams: { away: { id: 136 }, home: { id: 142 } } });
+    ], { gamePk: 823243, teams: { away: { id: 147 }, home: { id: 137 } } });
 
     assert(rows[0].absPitchNumber === 3, 'RR-02: expected official pitchNumber 3, got ' + rows[0].absPitchNumber);
     assert(rows[1].absPitchNumber === 3 && rows[1].absCountBefore.strikes === 2,
       'PA-ending MJ should resolve final pitch count 0-2 -> 0-3, got ' + JSON.stringify(rows[1]));
-    assert(rows[0].eventTime === '2026-09-10T20:11:57.455Z',
+    assert(rows[0].eventTime === '2026-03-27T22:45:50.449Z',
       'pitch-level review should retain the official playEvent endTime, got ' + rows[0].eventTime);
-    assert(rows[1].eventTime === '2026-09-10T20:13:11.129Z',
-      'play-level review should use the official about.endTime, got ' + rows[1].eventTime);
+    assert(rows[1].eventTime === null,
+      'when StatsAPI does not provide a timestamp, the parser must leave it blank');
+    assert(!Object.prototype.hasOwnProperty.call(rows[0], 'reviewDetails'),
+      'raw reviewDetails payload should not be copied into the normalized tracker record');
   });
 
   dom.window.close();
@@ -1215,6 +1218,26 @@ console.log('\n[13] reference-parity fixes (session 6e2a58d9: G-2…G-5, G-9)');
     assert(/No tracked events for this date and filter yet/.test(html),
       'empty-state notice missing: ' + html);
     emptyDom.window.close();
+  });
+
+  await check('BD-2: play-by-play alerts render before a slow counters enrichment request resolves', async () => {
+    let releaseCounters;
+    const delayedCounters = new Promise((resolve) => { releaseCounters = resolve; });
+    const delayedFetch = (url) => {
+      const u = String(url);
+      if (/\/game\/823109\/feed\/live/.test(u)) return delayedCounters;
+      return routeFetch(url);
+    };
+    const quickFeed = await boot('reviews.html', {
+      query: '?date=2026-09-15', fetchImpl: delayedFetch,
+      beforeParse(x) { x.localStorage.clear(); },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const visibleReview = quickFeed.window.ReplayFeed.state.entries.find((e) => e.review && e.review.code === 'NA');
+    assert(visibleReview, 'PBP review should be ingested while the counters request is still pending');
+    releaseCounters(routeFetch('https://statsapi.mlb.com/api/v1/game/823109/feed/live'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    quickFeed.window.close();
   });
 
   await check('G-9: irregularity notes attach to their row; game-level notes render once', () => {

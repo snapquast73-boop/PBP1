@@ -389,7 +389,6 @@
           absPitchNumber: absIndex === null ? null : pitchNumberOf(events, absIndex),
           absCountBefore: absIndex === null ? null : countBefore(events, absIndex),
           absCountAfter: absIndex === null ? null : countAfter(events, absIndex),
-          reviewDetails: details,
         });
       }
 
@@ -443,7 +442,6 @@
             absPitchNumber: null,
             absCountBefore: null,
             absCountAfter: null,
-            reviewDetails: null,
             irregularity: 'Play flagged hasReview but the payload has no reviewDetails block — type and outcome are unverified.',
           });
         }

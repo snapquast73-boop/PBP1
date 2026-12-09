@@ -68,6 +68,8 @@
     nextScanAt: 0,
     lastRenderSignature: '',
     counterCache: Object.create(null),
+    counterRequestSeq: Object.create(null),
+    counterPending: Object.create(null),
     absFetchedRevCount: Object.create(null),
     lastGameDate: undefined,
     lookingForRecent: false,
@@ -253,15 +255,30 @@
     var prevCount = state.absFetchedRevCount[game.gamePk];
     var status = (game.status && game.status.abstractGameState) || '';
     var pbpPromise = MLB.playByPlay(game.gamePk, { fields: PLAYBYPLAY_FIELDS, retries: 0 });
-    var countersPromise = (prevCount === undefined || status === 'Live')
-      ? MLB.gameFeed(game.gamePk, { fields: COUNTERS_FIELDS, retries: 0 }).catch(function () { return null; })
-      : Promise.resolve(null);
-    return Promise.all([pbpPromise, countersPromise])
-      .then(function (parts) {
-        return { game: game, payload: parts[0], countersPayload: parts[1] };
+    var countersPromise = null;
+    var counterRequestSeq = null;
+    if ((prevCount === undefined || status === 'Live') && !state.counterPending[game.gamePk]) {
+      state.counterRequestSeq[game.gamePk] = (state.counterRequestSeq[game.gamePk] || 0) + 1;
+      counterRequestSeq = state.counterRequestSeq[game.gamePk];
+      state.counterPending[game.gamePk] = true;
+      /* Counters are useful enrichment, but must not delay ingestion/alerts
+       * from the primary play-by-play response or stack up if their endpoint
+       * is slower than the play-by-play feed. */
+      countersPromise = MLB.gameFeed(game.gamePk, { fields: COUNTERS_FIELDS, retries: 0 })
+        .catch(function () { return null; })
+        .then(function (payload) {
+          if (state.counterRequestSeq[game.gamePk] === counterRequestSeq) {
+            state.counterPending[game.gamePk] = false;
+          }
+          return payload;
+        });
+    }
+    return pbpPromise
+      .then(function (payload) {
+        return { game: game, payload: payload, countersPromise: countersPromise, counterRequestSeq: counterRequestSeq };
       })
       .catch(function (err) {
-        return { game: game, payload: null, countersPayload: null, error: err };
+        return { game: game, payload: null, countersPromise: null, error: err };
       });
   }
 
@@ -284,6 +301,38 @@
       }
       next();
     });
+  }
+
+  function ingestCounters(game, pbpPayload, countersPayload, reviewCount, expectedSeq, expectedDate, requestSeq) {
+    if (expectedSeq !== undefined && expectedSeq !== state.dateSeq) return;
+    if (expectedDate !== undefined && expectedDate !== state.date) return;
+    if (requestSeq !== null && state.counterRequestSeq[game.gamePk] !== requestSeq) return;
+    state.counterCache = state.counterCache || Object.create(null);
+    var prevCached = state.counterCache[game.gamePk] || null;
+    var gdCounters = (countersPayload && countersPayload.gameData) || null;
+    var rawMgr = (gdCounters && gdCounters.review) || (pbpPayload && pbpPayload.review) || (game.review || null);
+    var rawAbs = (gdCounters && gdCounters.absChallenges) || (pbpPayload && pbpPayload.absChallenges) || null;
+    var teams = teamsOf(game);
+    var reviewCounters = Reviews.managerCounters(rawMgr) || (prevCached && prevCached.manager) || null;
+    var absCounters = Reviews.absCounters(rawAbs) || (prevCached && prevCached.abs) || null;
+    state.absFetchedRevCount[game.gamePk] = reviewCount;
+    var regression = Reviews.counterRegression(prevCached, {
+      manager: reviewCounters, abs: absCounters,
+    });
+    if (regression) {
+      regression.forEach(function (note) {
+        noteIrregularity(game.gamePk, 'Official counter ' + note + ' — flagged, not corrected.');
+      });
+    }
+    state.counterCache[game.gamePk] = {
+      manager: reviewCounters,
+      abs: absCounters,
+      awayAbbr: UI.abbr(teams.away),
+      homeAbbr: UI.abbr(teams.home),
+    };
+    persist(expectedSeq, expectedDate);
+    renderIfChanged();
+    updateChrome();
   }
 
   function ingestGame(result, expectedSeq, expectedDate) {
@@ -436,30 +485,14 @@
         ') disappeared from the payload after being observed — flagged, not corrected.');
     });
 
-    /* ---- counter regressions & official MGR / ABS counters */
-    state.counterCache = state.counterCache || Object.create(null);
-    var prevCached = state.counterCache[game.gamePk] || null;
-    var gdCounters = (result.countersPayload && result.countersPayload.gameData) || null;
-    var rawMgr = (gdCounters && gdCounters.review) || result.payload.review || (game.review || null);
-    var rawAbs = (gdCounters && gdCounters.absChallenges) || result.payload.absChallenges || null;
-    var reviewCounters = Reviews.managerCounters(rawMgr) || (prevCached && prevCached.manager) || null;
-    var absCounters = Reviews.absCounters(rawAbs) || (prevCached && prevCached.abs) || null;
+    /* Counter payloads are independent, non-blocking enrichment. */
     state.absFetchedRevCount[game.gamePk] = reviews.length;
-
-    var regression = Reviews.counterRegression(prevCached, {
-      manager: reviewCounters, abs: absCounters,
-    });
-    if (regression) {
-      regression.forEach(function (note) {
-        noteIrregularity(game.gamePk, 'Official counter ' + note + ' — flagged, not corrected.');
-      });
+    if (result.countersPromise) {
+      result.countersPromise.then(function (countersPayload) {
+        ingestCounters(game, result.payload, countersPayload, reviews.length,
+          expectedSeq, expectedDate, result.counterRequestSeq);
+      }).catch(function () { /* optional counter enrichment never blocks PBP alerts */ });
     }
-    state.counterCache[game.gamePk] = {
-      manager: reviewCounters,
-      abs: absCounters,
-      awayAbbr: UI.abbr(teams.away),
-      homeAbbr: UI.abbr(teams.home),
-    };
   }
 
   function scan() {
@@ -1003,6 +1036,9 @@
     state.nextDue = Object.create(null);
     state.statusByPk = Object.create(null);
     state.counterCache = Object.create(null);
+    /* Keep request ids monotonic across dates to reject late responses from an
+     * earlier date while preventing concurrent enrichment requests per game. */
+    state.counterPending = Object.create(null);
     state.absFetchedRevCount = Object.create(null);
     state.lastGameDate = undefined;
     state.lookingForRecent = false;
