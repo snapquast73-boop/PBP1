@@ -1372,6 +1372,151 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
           <td class="wrap"><em>blank</em>; sessions <code>2f461091</code>, <code>bd3831e3</code>, <code>d5151f4b</code>, <code>d3833112</code> all pushed a claim block and none had landed code at claim time. This session did not take over their scopes and recommends merging one ordering implementation.</td>
           <td class="wrap"><a href="https://snapquast73-boop.github.io/PBP1/COORDINATION.md" target="_blank" rel="noopener">COORDINATION.md</a></td>
           <td class="status-flag">Flagged for review (coordination, not site data)</td>
+    <h2>19. Alert-feed cleanup, latency, sound, live state capture &amp; the Official Scoring section (session <code>c1b951b8</code>, 2026-12-09)</h2>
+    <p style="color:var(--muted);font-size:13px">
+      This pass removed the remaining tracker bloat, made every displayed timestamp the official event
+      time (never the retrieval time), tightened the alert feed's request cadence, replaced the alert
+      chime with a queued ~3-second raindrop, added live before/after game-state snapshots, and added a
+      separate, silent, persistent <a href="scoring.html">Official Scoring section</a>. Every data row
+      below links the official source it was checked against; items that cannot be confirmed from an
+      official source are marked unverified and left blank rather than inferred.
+    </p>
+    <table class="verify">
+      <thead><tr><th>#</th><th>Item / finding</th><th>Official source</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Q-1</td>
+          <td class="wrap"><strong>Quoted tracker-bloat strings are absent from this repository.</strong>
+            <code>git log --all -S 'Official payload: reviewType'</code>, <code>git log --all -S 'challengeTeamId 140'</code>
+            and <code>git log --all -S '823088'</code> each return no commits, and <code>grep -rn</code> over the
+            working tree finds no such string outside this documentation. The raw shape those words describe
+            (<code>reviewDetails {isOverturned, inProgress, reviewType, challengeTeamId}</code>) exists only in
+            MLB's payload — the feed rows render the official human-readable wording
+            (type label, outcome, official description) and never a payload dump. The quoted string itself
+            remains unreproducible here — evidence gap, flagged not hidden.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,playEvents,startTime,endTime,reviewDetails,reviewType,challengeTeamId,inProgress,isOverturned" target="_blank" rel="noopener">StatsAPI playByPlay · game 823088 (raw reviewDetails shape)</a> ·
+            <a href="https://github.com/snapquast73-boop/PBP1" target="_blank" rel="noopener">this repository (search evidence)</a></td>
+          <td class="status-flag">Flagged: quoted string unreproducible in repo history; in-repo feed guaranteed dump-free</td>
+        </tr>
+        <tr>
+          <td>Q-2</td>
+          <td class="wrap">The “Before-review score was not observed for … (page opened after the ruling)”
+            note no longer renders anywhere in the tracker (generation removed by session <code>d5151f4b</code>,
+            persisted copies filtered on restore), and the obsolete “— (not observed before ruling)”
+            placeholder row was removed by session <code>2f461091</code>. This session verified both on the
+            merged tree and added regression checks that fail if either string reappears. An unobserved
+            before-score stays blank — never inferred, never noted as an irregularity.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,reviewDetails,reviewType,inProgress,isOverturned,result,description,awayScore,homeScore" target="_blank" rel="noopener">StatsAPI playByPlay · game 823088 (review payload)</a> ·
+            <a href="https://github.com/snapquast73-boop/PBP1/blob/main/tools/smoke-test.mjs" target="_blank" rel="noopener">smoke-test.mjs §[14] regression</a></td>
+          <td class="status-ok">Fixed and regression-tested</td>
+        </tr>
+        <tr>
+          <td>Q-3</td>
+          <td class="wrap"><strong>Event time, not retrieval time.</strong> Every feed row and scoring-table
+            row displays the official StatsAPI timestamp (<code>about.startTime/endTime</code> or
+            <code>playEvents[].startTime/endTime</code>) to the second, labelled <em>Event time</em> /
+            <em>Play time</em> by source field, and rows sort newest-event-first with a deterministic
+            fallback — polling can no longer reorder the list. Implemented by sessions <code>d5151f4b</code>
+            and <code>2f461091</code>; verified here against the live official projection.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,playEvents,startTime,endTime,reviewDetails,reviewType,challengeTeamId" target="_blank" rel="noopener">StatsAPI playByPlay · game 823088 (timestamp fields)</a></td>
+          <td class="status-ok">Verified in official payload</td>
+        </tr>
+        <tr>
+          <td>Q-4</td>
+          <td class="wrap"><strong>Latency — alert-feed cadence.</strong> The 250 ms live scan now requests a
+            lean slate projection (<code>fields=…status,teams,gameDate…&amp;hydrate=review</code>) instead of the
+            fully hydrated schedule, and the per-game counters request is throttled to at most one per 3 s
+            (plus an immediate fetch whenever the 125 ms status sweep sees a review-status flip — exactly
+            when the official counters move), so each cycle's budget goes to play-by-play. Fetches already
+            use <code>cache: 'no-store'</code>, a 125 ms lean status sweep, a 250 ms scan, and a 250 ms
+            in-review probe on the game page. The projection below was fetched and read during this session.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/schedule?sportId=1&amp;date=2026-08-26&amp;fields=dates,date,games,gamePk,gameDate,officialDate,season,status,abstractGameState,codedGameState,detailedState,statusCode,reason,startTimeTBD,abstractGameCode,teams,away,home,team,id,name,abbreviation" target="_blank" rel="noopener">lean schedule projection (verified response)</a> ·
+            <a href="https://statsapi.mlb.com/api/v1/schedule?sportId=1&amp;date=2026-08-26&amp;hydrate=review&amp;fields=dates,games,gamePk,review,hasChallenges,away,home,used,remaining" target="_blank" rel="noopener">schedule + review counters hydrate</a> ·
+            <a href="https://statsapi.mlb.com/api/v1/schedule?sportId=1&amp;date=2026-08-26&amp;fields=dates,games,gamePk,season,status,abstractGameState,codedGameState,detailedState,statusCode,reason" target="_blank" rel="noopener">125 ms sweep status projection</a></td>
+          <td class="status-ok">Projection verified; cadence regression-tested</td>
+        </tr>
+        <tr>
+          <td>Q-5</td>
+          <td class="wrap"><strong>Latency limit (unverified preference).</strong> MLB publishes no rate
+            limit for the StatsAPI, and no official statement about preferred polling intervals was found;
+            the fastest defensible cadence is therefore the one above (125–250 ms), bounded by MLB's own
+            response times. Whether MLB would prefer slower polling cannot be confirmed from an official
+            source — left blank, flagged.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/gameStatus" target="_blank" rel="noopener">GET /api/v1/gameStatus (no rate-limit notice in the official response)</a> ·
+            <a href="https://www.mlb.com/terms-of-use" target="_blank" rel="noopener">MLB.com Terms of Use (official)</a> ·
+            <a href="https://github.com/snapquast73-boop/PBP1/blob/main/README.md" target="_blank" rel="noopener">README §Terms &amp; budget (“no published rate limit”)</a></td>
+          <td class="status-unverified">Unverified — MLB preference for polling interval not published</td>
+        </tr>
+        <tr>
+          <td>Q-6</td>
+          <td class="wrap"><strong>Alert sound.</strong> The chime is a synthesized ~3-second gentle raindrop
+            (soft sine drops with an echo tail, low master gain) queued so every qualifying event — new
+            challenges/reviews/boundary calls, official-scorer pending rulings, official scoring changes
+            and first-time runs-at-risk — sounds; overlapping events play back-to-back 3.2 s apart instead
+            of being dropped by a cooldown (the previous 2.5 s cooldown could skip events). The sound
+            on/off toggle remains and previews the chime; a new 🔔 Test Sound button plays one chime on
+            demand. <em>Pleasantness over a full season needs a human listening check — unverified.</em></td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/reviews.html" target="_blank" rel="noopener">reviews.html control titles (first-party requirement)</a> ·
+            <a href="https://github.com/snapquast73-boop/PBP1/blob/main/assets/js/reviews-feed.js" target="_blank" rel="noopener">queued chime implementation</a></td>
+          <td class="status-unverified">Implemented; pleasantness awaits a human listening check</td>
+        </tr>
+        <tr>
+          <td>Q-7</td>
+          <td class="wrap"><strong>Live before/after game-state capture.</strong> When an alert event is
+            observed live, the feed stores an official snapshot — score, pitch count, outs, batter,
+            pitcher, inning — stamped with the official event time (to the second) as
+            “Game state observed live”, plus “Game state at resolution” when the ruling lands while the
+            page is open. <code>count.balls/strikes/outs</code> are read from the payload's own
+            <code>count</code> node. A page opened after the fact stores no snapshot: nothing is inferred.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,result,description,awayScore,homeScore,count,balls,strikes,outs,matchup,batter,fullName,pitcher,startTime,endTime" target="_blank" rel="noopener">StatsAPI playByPlay · count/matchup/timestamp fields</a></td>
+          <td class="status-ok">Implemented; live-only capture regression-tested</td>
+        </tr>
+        <tr>
+          <td>Q-8</td>
+          <td class="wrap"><strong>Separate Official Scoring section.</strong> <a href="scoring.html">scoring.html</a>
+            logs official-scorer pending rulings and official scoring changes in two source-linked tables,
+            persists them through refresh via the per-date feed log, and runs its own silent 5 s monitor —
+            no sound controls, no notification code, no alert-feed script on the page. Pending rows are
+            keyed to the API's own registry event types; changes carry the official initial call and final
+            ruling verbatim.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/eventTypes" target="_blank" rel="noopener">GET /api/v1/eventTypes (os_ruling_pending_*)</a> ·
+            <a href="https://www.mlb.com/official-information/scoring-changes" target="_blank" rel="noopener">mlb.com/official-information/scoring-changes</a></td>
+          <td class="status-ok">Implemented; separate from the alert system by construction</td>
+        </tr>
+        <tr>
+          <td>Q-9</td>
+          <td class="wrap"><strong>Persistence scope (limitation).</strong> On static GitHub Pages the
+            scoring log and replay-feed log live in this browser's <code>localStorage</code> (one log per
+            date, newest seven dates, 500 rows) — a refresh or later visit restores them, but the log is
+            per-browser, not shared across devices; cross-device persistence needs the optional
+            <code>server.mjs</code> store. Multi-tab writes merge on load
+            (<code>FeedLog.mergePayloads</code>) so neither page drops the other's rows.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/assets/js/feed-log.js" target="_blank" rel="noopener">feed-log.js persistence contract</a> ·
+            <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages" target="_blank" rel="noopener">GitHub Pages is static hosting</a></td>
+          <td class="status-flag">Flagged: per-browser (not shared) persistence on static Pages</td>
+        </tr>
+        <tr>
+          <td>Q-10</td>
+          <td class="wrap"><strong>Merge artifact removed.</strong> The pull that combined sessions
+            <code>d5151f4b</code> and <code>2f461091</code> left <code>eventTimeSourceOf</code> declared
+            twice, back-to-back, in <code>assets/js/reviews.js</code>. The duplicate (identical body,
+            second declaration winning) was removed in this pass; behavior is unchanged.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/assets/js/reviews.js" target="_blank" rel="noopener">assets/js/reviews.js (single definition)</a> ·
+            <a href="https://github.com/snapquast73-boop/PBP1/pull/15" target="_blank" rel="noopener">PR #15 (the merge that introduced it)</a></td>
+          <td class="status-ok">Fixed</td>
+        </tr>
+        <tr>
+          <td>Q-11</td>
+          <td class="wrap"><strong>Line-by-line verification of this pass.</strong> Every asserted value above
+            was checked against the linked official response or the shipped code; suites run on the merged
+            tree: <code>npm test</code> 73/73 · <code>node tests/run-all.mjs</code> (syntax, local links,
+            contract bindings, 61 jsdom render checks) · <code>node tools/restoration-check.mjs</code> ALL
+            PASSED · <code>node tests/props-provenance-test.mjs</code> 5/5. No game value was inferred or
+            filled in; unverified items above stay marked unverified.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/actions" target="_blank" rel="noopener">PBP1 CI runs</a> ·
+            <a href="https://statsapi.mlb.com/api/v1/gameStatus" target="_blank" rel="noopener">GET /api/v1/gameStatus (registry)</a> ·
+            <a href="https://statsapi.mlb.com/api/v1/eventTypes" target="_blank" rel="noopener">GET /api/v1/eventTypes (registry)</a></td>
+          <td class="status-ok">Suites green on the combined tree</td>
         </tr>
       </tbody>
     </table>

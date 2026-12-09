@@ -53,7 +53,7 @@
 
   /* Lean slate projection for the 250 ms scan cycle: status + teams + gameDate
    * plus the `review` hydrate (official challenge counters). Verified against
-   * GET /api/v1/schedule?...&hydrate=review&fields=… (see flagged.html §18). */
+   * GET /api/v1/schedule?...&hydrate=review&fields=… (see flagged.html §19). */
   var SCAN_SCHEDULE_FIELDS = 'dates,date,games,gamePk,gameDate,officialDate,season,' +
     'status,abstractGameState,codedGameState,detailedState,statusCode,reason,startTimeTBD,abstractGameCode,' +
     'teams,away,home,team,id,name,abbreviation,review,hasChallenges,used,remaining';
@@ -648,7 +648,7 @@
 
     /* Lean slate request: status + teams + gameDate + the official `review`
      * counters hydrate — no linescore/decisions/probablePitcher payload on a
-     * 250 ms cycle (verified projection: flagged.html §18 / Q-4). */
+     * 250 ms cycle (verified projection: flagged.html §19 / Q-4). */
     MLB.schedule(scanDate, {
       hydrate: 'review',
       fields: SCAN_SCHEDULE_FIELDS,
