@@ -1879,3 +1879,20 @@ was in flight. Q-2…Q-5 above are verified against — and build on top of — 
 theirs is re-implemented or discarded. No other open PR or unclaimed task was found at claim time
 (`gh pr list --state open` → empty).
 
+## §5 results record (2026-12-09, session `c1b951b8`)
+
+| Requirement | Result | Where |
+| --- | --- | --- |
+| #1 Remove `Official payload: reviewType…` bloat | **Evidence gap** — the exact string does not exist in PBP1, LIVPBP, or LIVPBP2 history (commit-searched); nearest in-repo text is `game.js`'s scoring-movement chip (legitimate English, not a raw payload dump) | `flagged.html` §18 Q-1 (flagged) |
+| #2 Remove `Before-review score was not observed…` from tracker | **Done** — persisted irregularity filter + `game.js` call removed; jsdom regression asserts the string never renders | `flagged.html` §18 Q-2 |
+| #3 Event timestamps = the event's own time | **Done** — `eventTimeOf()` single source (playEvent → reviewDetails → atBat official times; `firstSeen` only as labelled fallback), UTC ISO rendering | `flagged.html` §18 Q-3; `assets/js/reviews.js` |
+| #4 Fix replay feed ordering | **Done** — built on merged PRs #13/#15; regression: smoke Q-6 asserts newest event first | `flagged.html` §18 Q-10 |
+| #5 Latency (PBP / review / pending / scoring changes) | **Done** — lean 250 ms slate scan (`fields` projection + `hydrate=review`), counters throttled ≤1 per 3 s per game + immediate on the 125 ms status flip, in-review probe 250 ms; live-verified 13 playByPlay vs 3 counters in 2.1 s (was 18 vs 18); ~69 req/s worst-case slate | `flagged.html` §18 Q-4; README §Notes & etiquette |
+| #6 ~3 s pleasant raindrop chime, toggleable, for every alert | **Done** — queued chime (no event skipped), ~2.6 s raindrop + echo tail, 3.2 s spacing, 🔔 Test Sound + 🔕 toggle, ABS never chimes | `flagged.html` §18 Q-6 (pleasantness itself unverified) |
+| #7 Before/after official game state per event | **Done** — official score/count/outs/batter/pitcher/inning captured live at first observation and at resolution; official event time vs internal observation time never conflated; rendered as “Game state observed live / at resolution” | `flagged.html` §18 Q-7 |
+| #8 Separate persistent Official Scoring section | **Done** — `scoring.html` + `scoring-log.js`: Pending + Changes tables, localStorage/server persistence, silent 5 s monitor, no sound/notify/alert-feed coupling, ids shared with the alert feed | `flagged.html` §18 Q-8 |
+| Suites at commit `5a6dc1a` | `npm test` **73/73** (incl. new smoke §14 Q-2…Q-6), `tests/run-all.mjs` ALL PASS (syntax, link-check 66 refs, contract-check, jsdom 61), `tools/restoration-check.mjs` ALL PASS, `tests/props-provenance-test.mjs` 5/5, flagged.html **17 tables / 142 rows / 142 officially linked / 0 unsourced** | this branch |
+
+Status: code committed (`7eff819`) + docs committed (`5a6dc1a`); PR → `main` opened, merged, and
+Pages deploy confirmed in the integration step recorded at the top of this file.
+
