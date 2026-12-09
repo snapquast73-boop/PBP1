@@ -1747,3 +1747,39 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 - **Upcoming game days:** the site is 100% static and fetches live data client-side from the keyless, CORS-enabled MLB StatsAPI, so it renders any future date's scoreboard / replay feed directly from the browser — no backend or API key required. `server.mjs` is an optional shared feed-log/SSE backend the client uses only as a fallback (absent on static Pages).
 - **Flagged irregularities:** none new. `flagged.html` intentionally retains LIVPBP provenance citations (P3 decision) — external links to the source site, not functional breaks. Live MLB API parity was confirmed by the upstream session via page-fetch; this sandbox's outbound is limited to GitHub/npm/pypi, so it cannot reach `statsapi.mlb.com` directly (the site itself calls the API from the browser).
 - **Published via PR #7** from `arena/8e7e829e-pbp1`; Pages remains `built` (verified via Pages API after merge).
+
+---
+
+# Session `d3833112` — Replay Feed: event-time ordering, noise, sound, latency, capture log (2026-12-09)
+
+Arena pins this session to **`arena/d3833112-pbp1`** (branched from `main` @ `31d9efc`), so the
+`session-<id>/<task>` branch name cannot be used literally; same deviation every earlier session logged.
+Both scopes below are claimed before any source edit.
+
+## Task board
+
+| ID | Task | Status | Session | File scope |
+|---|---|---|---|---|
+| R-1 | Replay Feed rows must not move on every poll: sort newest-first by the **event's** official timestamp (`about.startTime`), never by observation time; show event time (and observation time separately); drop the retrieval-time-only noise; remove the "Before-review score was not observed…" note; event timestamp in the game page play-by-play | **in progress** | `d3833112` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/reviews.js`, `assets/js/feed-log.js`, `assets/js/game.js`, `assets/css/style.css`, `reviews.html`, `game.html`, `tests/jsdom-render-test.mjs`, `tools/smoke-test.mjs`, `COORDINATION.md` |
+| R-2 | Latency: fastest official feed per update — no response caching on polls, SSE-lite long-poll/`ETag`-friendly live feed, keep the 125 ms status sweep for reviews | **in progress** | `d3833112` | `assets/js/api.js`, `assets/js/reviews-feed.js` |
+| R-3 | Alert sound: pleasant ~3 s raindrop chime, on/off toggle that also previews the sound (self-test) | **in progress** | `d3833112` | `assets/js/reviews-feed.js`, `reviews.html`, `assets/css/style.css` |
+| R-4 | Official live game-state capture (**before / after** per event, second-precision) and a **separate**, refresh-persistent log section for official-scoring-pending and scoring changes, isolated from the alert feed | **in progress** | `d3833112` | `assets/js/game-state.js` (new), `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/feed-log.js`, `reviews.html`, `assets/css/style.css`, `tests/*`, `tools/*` |
+| R-5 | Verify every new/changed data field against the official StatsAPI, publish the checks at the bottom of `flagged.html` (appended section only — earlier sections untouched), record sources here | **in progress** | `d3833112` | `flagged.html` (append), `COORDINATION.md` |
+
+**No other session's files are edited**: the site's shared index/navigation and the existing table data in
+`flagged.html` §1–§16 are left byte-identical; this session only appends a new numbered section.
+
+### Parallel-session collision (logged, not resolved here)
+
+Three sessions were started on this same brief at ~`2026-12-09T00:10Z`, all from `main` @ `31d9efc`:
+`2f461091`, `bd3831e3`, `d5151f4b` (and this one, `d3833112`). Each had already written its own claim
+block into this board before any of them pushed a commit, so all four claims are visible here and none
+could see the others at claim time. Per the board's own rule a claim older than 60 minutes with no
+commits may be taken over; these were all fresh, so **this session did not take over their scopes**.
+This session's scope is the union the other three did **not** claim: the sound, latency, and the
+before/after game-state capture log (R-2…R-5), plus its own row-time work (R-1) which overlaps
+`2f461091`/`bd3831e3`/`d5151f4b`'s stated ordering task. **Recommendation for the integration session:**
+take `d3833112`'s `reviews-feed.js`/`reviews.js` ordering implementation as the single implementation of
+event-time ordering (it is the only one with a before/after event-time model and tests) and drop the
+duplicate ordering rows from the other three branches rather than merging four versions of the same sort.
+Nothing of theirs is discarded by this session — this session edits no file they have committed to.
