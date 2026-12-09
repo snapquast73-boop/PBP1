@@ -223,9 +223,9 @@
      * warning state stays visible but the chime does not fire on restore. */
     state.entries.forEach(function (e) {
       if (e && e.review && e.review.runsAtRiskCount > 0) e.warned = true;
-      /* A row restored from the log was observed in an earlier page load: it is
-       * marked restored (so the chime does not replay) but it keeps alerted=true
-       * only if it already alerted then. */
+      /* Rows adopted from the log were observed in an earlier page load.  They
+       * are already in state.entries, so the scan's `isNew` test is false for
+       * them and the chime cannot replay; `restored` just records that. */
       if (e) e.restored = true;
     });
   }
@@ -333,11 +333,6 @@
     var reviews = Reviews.extractReviews(plays, meta);
     reviews.forEach(function (review) {
       var existing = state.entries.find(function (e) { return e.id === review.id; });
-
-      /* Official event clock — the sort key.  Never the poll time. */
-      if (review.eventTime) {
-        review.eventTime = review.eventTime;
-      }
 
       var scoreTracker = {
         before: null,
