@@ -311,16 +311,21 @@
      * re-open the throttle. */
     var age = Date.now() - (state.lastCountersAt[game.gamePk] || 0);
     var countersDue = forceCounters === true || age >= COUNTERS_MIN_MS;
-    var countersPromise = countersDue
-      ? MLB.gameFeed(game.gamePk, { fields: COUNTERS_FIELDS, retries: 0 }).catch(function () { return null; })
-      : Promise.resolve(null);
-    if (countersDue) state.lastCountersAt[game.gamePk] = Date.now();
-    return Promise.all([pbpPromise, countersPromise])
-      .then(function (parts) {
-        return { game: game, payload: parts[0], countersPayload: parts[1] };
+    /* Counters ride alongside — never in line: the play-by-play payload is
+     * ingested (and alerts fire) as soon as it lands, while the throttled
+     * counters request resolves on its own. */
+    var countersPromise = null;
+    if (countersDue) {
+      state.lastCountersAt[game.gamePk] = Date.now();
+      countersPromise = MLB.gameFeed(game.gamePk, { fields: COUNTERS_FIELDS, retries: 0 })
+        .catch(function () { return null; });
+    }
+    return pbpPromise
+      .then(function (payload) {
+        return { game: game, payload: payload, countersPromise: countersPromise };
       })
       .catch(function (err) {
-        return { game: game, payload: null, countersPayload: null, error: err };
+        return { game: game, payload: null, countersPromise: null, error: err };
       });
   }
 
@@ -628,13 +633,16 @@
         ') disappeared from the payload after being observed — flagged, not corrected.');
     });
 
-    /* Counter payloads are independent, non-blocking enrichment. */
+    /* Counter payloads are independent, non-blocking enrichment: the alert
+     * path above has already ingested the play-by-play by the time this
+     * resolves, so a slow counters endpoint can never delay an alert. */
     state.absFetchedRevCount[game.gamePk] = reviews.length;
-    if (result.countersPayload) {
-      try {
-        ingestCounters(game, result.payload, result.countersPayload, reviews.length,
+    if (result.countersPromise) {
+      result.countersPromise.then(function (countersPayload) {
+        if (!countersPayload) return;
+        ingestCounters(game, result.payload, countersPayload, reviews.length,
           expectedSeq, expectedDate, null);
-      } catch (e) { /* optional counter enrichment never blocks PBP alerts */ }
+      }).catch(function () { /* optional counter enrichment never blocks PBP alerts */ });
     }
   }
 

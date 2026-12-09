@@ -198,13 +198,13 @@ mlb.com uses, re-implemented from scratch in vanilla HTML/CSS/JS.
     synthesized **~3-second raindrop** (sparse soft sine drops over ~2.6s with a
     light echo tail, low master gain so it stays pleasant heard all day) when a
     new challenge, review, official-scorer pending ruling, official scoring
-    change, or boundary call lands. It is off by default, remembers your choice
-    per browser, and never fires for routine ABS pitch challenges (the
-    run-at-risk case below is the one exception, and it uses this exact same
-    chime). Chimes **queue instead of being dropped**: overlapping events play
-    back-to-back 3.2s apart, so every qualifying alert is heard, and a
-    **🔔 Test Sound** button plays one chime on demand to verify the alert path
-    at any time.
+    change, or boundary call lands — **every row that appears in the alert
+    feed**, ABS pitch challenges included (owner instruction, 2026-12-09). It is
+    off by default and remembers your choice per browser. Chimes **queue
+    instead of being dropped**: overlapping events play back-to-back 3.2s
+    apart, so every qualifying alert is heard, and the **🔔 Test sound** button
+    plays one chime on demand (whether the toggle is on or off) to verify the
+    alert path at any time.
   - **⚠️ Runs at Risk — "could this review take a run OFF the board?"** The feed
     tracks, per review, whether the call on the field credited runs to the very
     event now under review, so an overturn could remove them from the score. When

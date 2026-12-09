@@ -523,11 +523,11 @@
           eventType: (play.result && play.result.eventType) || '',
           score: score,
           scoreAfter: scoreAfter,
-          /* Official count/outs at the reviewed play — read from the payload's
-           * `count` node so a live-observed game-state snapshot can carry them. */
+          /* Official count at the reviewed play — read from the payload's
+           * `count` node so a live-observed game-state snapshot can carry it
+           * (flat `outs`/`balls`/`strikes` above cover the row itself). */
           count: (play.count && typeof play.count.balls === 'number' && typeof play.count.strikes === 'number')
             ? { balls: play.count.balls, strikes: play.count.strikes } : null,
-          outs: (play.count && typeof play.count.outs === 'number') ? play.count.outs : null,
           possibleScore: possible,
           runsAtRisk: runs,
           runsAtRiskCount: runs.length,

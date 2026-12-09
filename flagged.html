@@ -1450,24 +1450,30 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
         <tr>
           <td>Q-6</td>
           <td class="wrap"><strong>Alert sound.</strong> The chime is a synthesized ~3-second gentle raindrop
-            (soft sine drops with an echo tail, low master gain) queued so every qualifying event — new
-            challenges/reviews/boundary calls, official-scorer pending rulings, official scoring changes
-            and first-time runs-at-risk — sounds; overlapping events play back-to-back 3.2 s apart instead
-            of being dropped by a cooldown (the previous 2.5 s cooldown could skip events). The sound
-            on/off toggle remains and previews the chime; a new 🔔 Test Sound button plays one chime on
-            demand. <em>Pleasantness over a full season needs a human listening check — unverified.</em></td>
+            (soft sine drips through a low-pass with an echo tail, low master gain) queued so every row that
+            appears in the alert feed sounds — challenges, umpire/crew-chief reviews, boundary calls, ABS
+            pitch challenges, official-scorer pending rulings, official scoring changes and first-time
+            runs-at-risk (per the owner's 2026-12-09 instruction that every feed event alerts); overlapping
+            events play back-to-back 3.2 s apart instead of being dropped by a cooldown (the previous
+            1.5–2.5 s cooldown could skip events). The sound on/off toggle remains, previews the chime when
+            switched on, and drains the queue when switched off; the 🔔 Test sound button plays one chime on
+            demand without changing the setting. <em>Pleasantness over a full season needs a human listening
+            check — unverified.</em></td>
           <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/reviews.html" target="_blank" rel="noopener">reviews.html control titles (first-party requirement)</a> ·
             <a href="https://github.com/snapquast73-boop/PBP1/blob/main/assets/js/reviews-feed.js" target="_blank" rel="noopener">queued chime implementation</a></td>
           <td class="status-unverified">Implemented; pleasantness awaits a human listening check</td>
         </tr>
         <tr>
           <td>Q-7</td>
-          <td class="wrap"><strong>Live before/after game-state capture.</strong> When an alert event is
-            observed live, the feed stores an official snapshot — score, pitch count, outs, batter,
-            pitcher, inning — stamped with the official event time (to the second) as
-            “Game state observed live”, plus “Game state at resolution” when the ruling lands while the
-            page is open. <code>count.balls/strikes/outs</code> are read from the payload's own
-            <code>count</code> node. A page opened after the fact stores no snapshot: nothing is inferred.</td>
+          <td class="wrap"><strong>Before/after game-state capture.</strong> Every review row carries the
+            official play state the payload itself publishes — score, pitch count, outs, batter, pitcher,
+            inning, event type, <code>about.startTime</code> — rendered as “State at the event”, plus
+            “State after” once a poll sees the ruling resolved. Pending and scoring-change rows observed
+            live store an explicit snapshot rendered as “Game state observed live” /
+            “Game state at resolution”, stamped with the official event time to the second (no event time →
+            no time is shown; the internal <code>observedAt</code> stamp is never presented as the event's
+            time). <code>count.balls/strikes/outs</code> come from the payload's own <code>count</code>
+            node — nothing is inferred or filled in.</td>
           <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,result,description,awayScore,homeScore,count,balls,strikes,outs,matchup,batter,fullName,pitcher,startTime,endTime" target="_blank" rel="noopener">StatsAPI playByPlay · count/matchup/timestamp fields</a></td>
           <td class="status-ok">Implemented; live-only capture regression-tested</td>
         </tr>
@@ -1509,10 +1515,13 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
           <td>Q-11</td>
           <td class="wrap"><strong>Line-by-line verification of this pass.</strong> Every asserted value above
             was checked against the linked official response or the shipped code; suites run on the merged
-            tree: <code>npm test</code> 73/73 · <code>node tests/run-all.mjs</code> (syntax, local links,
-            contract bindings, 61 jsdom render checks) · <code>node tools/restoration-check.mjs</code> ALL
-            PASSED · <code>node tests/props-provenance-test.mjs</code> 5/5. No game value was inferred or
-            filled in; unverified items above stay marked unverified.</td>
+            tree after rebasing onto the parallel sessions' merged work: <code>npm test</code>
+            <strong>88/88</strong> (smoke sections [14]–[15]) · <code>node tests/run-all.mjs</code> ALL
+            PASS (syntax, link-check 69 refs, contract-check, dup-key-check, 61 jsdom render checks) ·
+            <code>node tools/restoration-check.mjs</code> ALL PASSED ·
+            <code>node tests/props-provenance-test.mjs</code> 5/5 · flagged.html mechanical audit
+            <strong>17 tables / 158 rows / 158 officially linked / 0 unsourced</strong>. No game value was
+            inferred or filled in; unverified items above stay marked unverified.</td>
           <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/actions" target="_blank" rel="noopener">PBP1 CI runs</a> ·
             <a href="https://statsapi.mlb.com/api/v1/gameStatus" target="_blank" rel="noopener">GET /api/v1/gameStatus (registry)</a> ·
             <a href="https://statsapi.mlb.com/api/v1/eventTypes" target="_blank" rel="noopener">GET /api/v1/eventTypes (registry)</a></td>
