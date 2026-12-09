@@ -1767,6 +1767,9 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 # Session `arena/bd3831e3-pbp1` — Replay Feed event-time ordering and noise reduction (2026-12-09)
 
 Arena pins this session to `arena/bd3831e3-pbp1`; the requested per-session branch and integration-branch model cannot be used here. This session will modify only the file scope below on the pinned branch.
+---
+
+# Session `arena/2f461091-pbp1` — Replay-feed event ordering & timestamps
 
 ## Task board
 
@@ -1794,7 +1797,23 @@ Before the required pull/rebase, `origin/main` had advanced from `31d9efc` to `3
 
 ### Findings and limitations
 
-- Rows no longer sort or display by `lastSeen`, which is refreshed on every poll. They sort newest-first by official `eventTime`; when no official timestamp exists, they use a stable first-seen fallback and then entry id. The upstream session's committed DOM test covers the cross-game order and verifies a later `lastSeen` cannot move an older event.
+- Rows no longer sort or display by `lastSeen`, which is refreshed on every poll. They sort newest-first by official `eventTime`; when no official timestamp exists, they are deterministically ordered by entry ID after timestamped rows. The upstream session's committed DOM test covers the cross-game order and verifies a later `lastSeen` cannot move an older event.
 - If an event time is absent, the UI displays “Event time unavailable” rather than a retrieval timestamp or an inferred value. Its fallback sort key is the stable `firstSeen`; this cannot establish true cross-game chronology and is explicitly flagged C-U4.
 - Removed the raw `reviewDetails` property from normalized review rows and stopped creating the repeated missing-before-score irregularity. The actual missing score remains null/blank; values are not back-filled.
 - No claim is made that this review completed whole-repository source verification or improved MLB API network latency. It specifically verifies timestamp-field behavior and static UI ordering. The interface continues to use its existing StatsAPI polling schedule.
+### Integrated upstream RFO-1 record
+
+The following details capture overlapping work from session `2f461091`, merged into `main` by PR #15 and retained in this branch; the current branch's unique changes are documented above.
+
+### RFO-1 completion record (2026-12-09)
+
+- **Implementation:** review rows carry `eventTime`/`eventTimeSource` from the official review `playEvents` timestamp where available; play-level reviews, pending scorer rulings, and scoring-change snapshots use the official `about` play timestamp. The feed renders these as UTC source timestamps (`Event time` vs `Play time`) and sorts newest-first by event time. `lastSeen` is retained only as observation/persistence metadata. Untimed events are shown as “Event time unavailable” and deterministically ordered by ID after timestamped rows. Polls no longer reorder the feed.
+- **Expected observation gap:** opening a page after a review ruling does not mean the score tracker observed a before-score. The before-score remains null; the row omits that unobserved score and no longer adds the ordinary gap as an irregularity note.
+- **Official source verified in this session:** [StatsAPI playByPlay for game 823088, projected timestamp and review fields](https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,playEvents,startTime,endTime,reviewDetails,reviewType,challengeTeamId,inProgress,isOverturned,result,eventType,description). The response includes `about.startTime/endTime` and `playEvents[].startTime/endTime`. In the cited at-bat 66, `reviewDetails` is play-level and the payload has no separate review-initiation timestamp inside that object; UI labels the available value **Play time**. This exact-review-time limit is flagged on `flagged.html` §17 RFO-2, not guessed.
+- **Flagged for Review:** `flagged.html` §17 RFO-1…RFO-5 records the timestamp fields, review/scorer-update time limitations, the stable-ordering change, and removal of before-score observation-gap noise. Each data row links the official StatsAPI source. Mechanical scan after this addition: 16 tables, 131 data rows, 131 rows with an official-source link, 0 unsourced rows.
+- **Verification:** `npm ci` (0 vulnerabilities) · `npm test` 64/64 · `node tests/run-all.mjs` all suites pass (54/54 jsdom render checks, syntax, local links, bindings) · `node tools/restoration-check.mjs` ALL CHECKS PASSED · `node tests/props-provenance-test.mjs` 5/5. The timestamp label and sort regression use synthetic timestamps only as test inputs; no synthetic timestamp is presented as an MLB fact.
+- **Irregularities:** play-level review payloads such as `823088:66:p:MC` do not expose a distinct review-action timestamp in the inspected response, and the inspected play-by-play shape provides no distinct scorer-update time for a changed classification. The exact review/scorer-update times remain unavailable in this payload; the site displays the underlying source play timestamp with its `Play time` label, not the retrieval time.
+
+### Parallel-session overlap and rebase resolution (2026-12-09)
+
+This session claimed RFO-1 while its starting `main` was still `31d9efc`. Before its next push, `git pull --rebase origin main` advanced to `9bd6b28`, where parallel session `d5151f4b` had already merged the overlapping event-time fix (PRs [#13](https://github.com/snapquast73-boop/PBP1/pull/13) and [#14](https://github.com/snapquast73-boop/PBP1/pull/14)). Rebase conflicts occurred in `assets/js/reviews.js`, `assets/js/reviews-feed.js`, and `tools/smoke-test.mjs`. Resolution preserved that session's event-time extraction (including its ABS last-pitch resolution), event ordering, persisted-note filtering, and tests. This session's non-duplicate improvements were then layered on top: retain timestamp source-field metadata; render UTC with separate “Event time”/“Play time” labels; use a deterministic ID fallback rather than sorting untimed records by first-seen/retrieval time; suppress the unobserved-before-score placeholder in the tracker; add the exact review/scorer-update timestamp limitations to `flagged.html` §17; and add targeted regressions. The parallel implementation was not discarded or reverted. All suites were rerun on the combined tree.

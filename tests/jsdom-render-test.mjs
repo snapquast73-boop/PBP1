@@ -237,10 +237,36 @@ console.log(`jsdom-render-test: ${LIVE ? 'LIVE official API' : 'fixtures'} mode`
 
 /* 3. Replay feed */
 {
+  /* Synthetic timestamps exercise ordering/display independently from the
+   * historic fixture, whose projection intentionally omits these fields. */
+  const reviewPlay = feed.liveData.plays.allPlays.find((p) => p.about && p.about.atBatIndex === 65);
+  if (reviewPlay) {
+    reviewPlay.about.startTime = '2026-08-28T22:08:00.000Z';
+    reviewPlay.about.endTime = '2026-08-28T22:08:09.456Z';
+  }
   const { doc, errors, close, window } = await render('reviews.html', { wait: 1600 });
   const feedText = textOf(doc.querySelector('#feed-list'));
   check('reviews: feed rendered', feedText.length > 0, feedText.slice(0, 160));
   check('reviews: reviewed play surfaced', /Hit by pitch|challenge|review/i.test(feedText), feedText.slice(0, 200));
+  const timestamped = doc.querySelector('.feed-event-time[data-event-time]');
+  check('reviews: displays the official play timestamp, not retrieval time', !!timestamped && /Play time: 2026-08-28 22:08:09 UTC/.test(textOf(timestamped)), timestamped && timestamped.outerHTML);
+  check('reviews: timestamp source is identified as official play time', !!timestamped && /about\.endTime/.test(timestamped.title), timestamped && timestamped.title);
+  const timeOrdered = window.ReplayFeed.orderEntries([
+    { id: 'older-event', eventTime: '2026-08-28T21:00:00Z', lastSeen: 9000 },
+    { id: 'newer-event', eventTime: '2026-08-28T22:00:00Z', lastSeen: 1000 },
+  ]);
+  check('reviews: newest event remains first regardless of lastSeen poll time', timeOrdered[0].id === 'newer-event', timeOrdered.map((e) => e.id).join(', '));
+  const eventLevel = window.Reviews.extractReviews([{
+    about: { atBatIndex: 77, inning: 8, halfInning: 'bottom' },
+    playEvents: [{ startTime: '2026-08-28T23:00:00.000Z', endTime: '2026-08-28T23:00:03.000Z',
+      reviewDetails: { reviewType: 'MD', isOverturned: false, inProgress: false, challengeTeamId: 112 },
+      details: { description: 'Review event' } }],
+    result: { description: 'Synthetic event-level review', eventType: 'field_out' },
+  }], { gamePk: 999999, teams: { away: { id: 113, name: 'CIN' }, home: { id: 112, name: 'CHC' } }, feed: {} })[0];
+  check('reviews: event-level review uses the official event timestamp field', !!eventLevel && eventLevel.eventTime === '2026-08-28T23:00:03.000Z' && eventLevel.eventTimeSource === 'playEvents.endTime', JSON.stringify(eventLevel));
+  check('reviews: untimed entries do not use observation time for ordering', window.ReplayFeed.orderEntries([
+    { id: 'z-untimed', lastSeen: 9000 }, { id: 'a-untimed', lastSeen: 1000 },
+  ]).map((e) => e.id).join(',') === 'a-untimed,z-untimed');
   check('reviews: tabs rendered', doc.querySelectorAll('#feed-tabs button, #feed-tabs .tab-btn, #feed-tabs a').length > 0);
   check('reviews: summary stats rendered', textOf(doc.querySelector('#feed-stats')).length > 0);
   check('reviews: sound toggle present', !!doc.querySelector('#sound-toggle-btn'));
@@ -265,7 +291,7 @@ console.log(`jsdom-render-test: ${LIVE ? 'LIVE official API' : 'fixtures'} mode`
     const firstLink = rows[0] && rows[0].querySelector('a[href^="game.html"]');
     const time = rows[0] && rows[0].querySelector('time.event-time');
     const initialPass = rows.length === 2 && /gamePk=222/.test(firstLink && firstLink.href || '') &&
-      time && time.getAttribute('datetime') === newer.eventTime && /Event ·/.test(time.textContent);
+      time && time.getAttribute('datetime') === newer.eventTime && /Event time: 2026-08-28 20:00:35 UTC/.test(time.textContent);
     /* A later retrieval of the older event cannot move it above the newer one. */
     older.lastSeen = 2000;
     window.ReplayFeed.setFilter('all');
