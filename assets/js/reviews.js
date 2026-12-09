@@ -179,6 +179,34 @@
    * playEvent (notably pitch challenges); play-level reviews use about time.
    * Return the source string unchanged so the feed never substitutes poll or
    * retrieval time for event time. */
+  function eventTimeSourceOf(play, eventIndex) {
+    var about = (play && play.about) || {};
+    var event = eventIndex !== null && eventIndex !== undefined
+      ? ((play && play.playEvents) || [])[eventIndex]
+      : null;
+    var candidates = event
+      ? [[event.endTime, 'playEvents.endTime'], [event.startTime, 'playEvents.startTime'], [about.endTime, 'about.endTime'], [about.startTime, 'about.startTime']]
+      : [[about.endTime, 'about.endTime'], [about.startTime, 'about.startTime']];
+    for (var i = 0; i < candidates.length; i += 1) {
+      if (typeof candidates[i][0] === 'string' && candidates[i][0] && isFinite(Date.parse(candidates[i][0]))) return candidates[i][1];
+    }
+    return '';
+  }
+
+  function eventTimeSourceOf(play, eventIndex) {
+    var about = (play && play.about) || {};
+    var event = eventIndex !== null && eventIndex !== undefined
+      ? ((play && play.playEvents) || [])[eventIndex]
+      : null;
+    var candidates = event
+      ? [[event.endTime, 'playEvents.endTime'], [event.startTime, 'playEvents.startTime'], [about.endTime, 'about.endTime'], [about.startTime, 'about.startTime']]
+      : [[about.endTime, 'about.endTime'], [about.startTime, 'about.startTime']];
+    for (var i = 0; i < candidates.length; i += 1) {
+      if (typeof candidates[i][0] === 'string' && candidates[i][0] && isFinite(Date.parse(candidates[i][0]))) return candidates[i][1];
+    }
+    return '';
+  }
+
   function eventTimeOf(play, eventIndex) {
     var about = (play && play.about) || {};
     var event = eventIndex !== null && eventIndex !== undefined
@@ -346,6 +374,7 @@
             }
           }
         }
+        var eventTimestampIndex = info.isABS && absIndex !== null ? absIndex : playIndex;
 
         out.push({
           id: key,
@@ -376,7 +405,8 @@
           challengerRole: info.isABS ? absChallengerRole(play, eventDescription, playDesc, battingSide, side) : null,
           inProgress: details.inProgress === true,
           isOverturned: typeof details.isOverturned === 'boolean' ? details.isOverturned : null,
-          eventTime: eventTimeOf(play, info.isABS && absIndex !== null ? absIndex : playIndex),
+          eventTime: eventTimeOf(play, eventTimestampIndex),
+          eventTimeSource: eventTimeSourceOf(play, eventTimestampIndex),
           outcome: outcomeLabel(details),
           description: eventDescription || playDesc,
           playDescription: playDesc,
@@ -435,6 +465,8 @@
             description: playDesc,
             playDescription: playDesc,
             eventType: (play.result && play.result.eventType) || '',
+            eventTime: eventTimeOf(play, null),
+            eventTimeSource: eventTimeSourceOf(play, null),
             score: scoreOf(play, meta.feed),
             scoreAfter: scoreOf(play, meta.feed),
             possibleScore: null,
@@ -481,6 +513,7 @@
         pitcher: (play.matchup && play.matchup.pitcher && play.matchup.pitcher.fullName) || '',
         score: scoreOf(play, meta && meta.feed),
         eventTime: eventTimeOf(play, null),
+        eventTimeSource: eventTimeSourceOf(play, null),
         teams: (meta && meta.teams) || null,
         source: 'GET /api/v1/eventTypes — os_ruling_pending_primary / os_ruling_pending_prior (' +
           (res.eventType === PENDING_RULING_TYPES[0] ? 'primary' : 'prior') + ')',
@@ -505,6 +538,7 @@
     return {
       atBatIndex: Number(about.atBatIndex),
       eventTime: eventTimeOf(play, null),
+      eventTimeSource: eventTimeSourceOf(play, null),
       eventType: res.eventType || '',
       isOut: res.isOut === true,
       outs: typeof count.outs === 'number' ? count.outs : null,
@@ -560,6 +594,7 @@
           to: after,
           scoreAfter: { away: after.awayScore, home: after.homeScore },
           eventTime: after.eventTime,
+          eventTimeSource: after.eventTimeSource || '',
           attribution: 'Official scorer / Elias / club review — see mlb.com/official-information/scoring-changes',
         });
       } else if (before.description !== after.description || before.rbi !== after.rbi ||

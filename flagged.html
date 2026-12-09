@@ -1192,6 +1192,50 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
       </tbody>
     </table>
 
+    <h2>17. Replay-feed event ordering &amp; event-time limits (session <code>2f461091</code>, 2026-12-09)</h2>
+    <p style="color:var(--muted);font-size:13px">
+      Replay rows now sort by the MLB event timestamp when supplied, newest first; repeated polling no longer
+      makes every row jump because observation time is not a sort key. The displayed timestamp is sourced
+      from the official event/play payload, while missing timestamps stay unavailable rather than being
+      replaced with the browser's retrieval time. For a play-level review record, the feed labels the MLB
+      at-bat time as <em>Play time</em> instead of claiming it is the exact time the review was initiated.
+    </p>
+    <table class="verify">
+      <thead><tr><th>#</th><th>Item / finding</th><th>Official source</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>RFO-1</td>
+          <td class="wrap">StatsAPI play-by-play payloads include <code>about.startTime/endTime</code> and per-event <code>playEvents[].startTime/endTime</code>; replay rows can use these source timestamps instead of the retrieval time.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,playEvents,startTime,endTime,reviewDetails,reviewType,challengeTeamId,inProgress,isOverturned,result,eventType,description" target="_blank" rel="noopener">StatsAPI playByPlay · game 823088</a></td>
+          <td class="status-ok">Verified in official payload</td>
+        </tr>
+        <tr>
+          <td>RFO-2</td>
+          <td class="wrap">For game <code>823088</code>, at-bat <code>66</code>, the official payload places <code>reviewDetails</code> (<code>MC</code>) at the play level and includes the at-bat time, but no distinct review-initiation timestamp in that review object. The feed therefore labels the source time <em>Play time</em>; an exact challenge time is not claimed.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,playEvents,startTime,endTime,reviewDetails,reviewType,challengeTeamId,inProgress,isOverturned,result,eventType,description" target="_blank" rel="noopener">StatsAPI playByPlay · game 823088, at-bat 66</a></td>
+          <td class="status-unverified">Exact review time unavailable in this payload</td>
+        </tr>
+        <tr>
+          <td>RFO-3</td>
+          <td class="wrap">When a page opens after a ruling, an unobserved before-review score remains blank. The ordinary observation gap no longer adds a “Before-review score was not observed” irregularity note or placeholder to the replay row.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,playEvents,startTime,endTime,reviewDetails,reviewType,challengeTeamId,inProgress,isOverturned,result,eventType,description" target="_blank" rel="noopener">Official review/play payload</a></td>
+          <td class="status-ok">Fixed; before score is never inferred</td>
+        </tr>
+        <tr>
+          <td>RFO-4</td>
+          <td class="wrap">Replay rows sort newest-first by event timestamp. `lastSeen` is retained only as persistence/observation metadata; it is not used to order or label the event. Missing official times remain marked unavailable and sort deterministically after timestamped events.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,playEvents,startTime,endTime,reviewDetails,reviewType,challengeTeamId,inProgress,isOverturned,result,eventType,description" target="_blank" rel="noopener">Official timestamp fields used by the feed</a></td>
+          <td class="status-ok">Implemented and regression-tested</td>
+        </tr>
+        <tr>
+          <td>RFO-5</td>
+          <td class="wrap">An official scoring-change alert is discovered when the StatsAPI classification differs between polls. In the inspected play-by-play payload there is no distinct timestamp for when the scorer changed the ruling; the feed labels/sorts by the underlying play time and does not present the poll time as the scoring-change time.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,playEvents,startTime,endTime,reviewDetails,reviewType,challengeTeamId,inProgress,isOverturned,result,eventType,description" target="_blank" rel="noopener">StatsAPI playByPlay · play classification and event times</a></td>
+          <td class="status-unverified">Exact scorer-update time unavailable in this payload</td>
+        </tr>
+      </tbody>
+    </table>
+
   </main>
 
   <footer class="site-footer">
