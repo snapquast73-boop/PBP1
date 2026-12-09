@@ -1852,3 +1852,51 @@ merge leftovers the local suites had not caught, all fixed and now guarded:
 **Known limits (unchanged from §18):** MLB publishes no scoring-change marker and no separate
 review-initiation timestamp in these payloads (§18 SL-2, LT-1, QA-2 are flagged, not resolved), and no
 latency figure is claimed for MLB's own pipeline — only for this client's polling path.
+This session claimed RFO-1 while its starting `main` was still `31d9efc`. Before its next push, `git pull --rebase origin main` advanced to `9bd6b28`, where parallel session `d5151f4b` had already merged the overlapping event-time fix (PRs [#13](https://github.com/snapquast73-boop/PBP1/pull/13) and [#14](https://github.com/snapquast73-boop/PBP1/pull/14)). Rebase conflicts occurred in `assets/js/reviews.js`, `assets/js/reviews-feed.js`, and `tools/smoke-test.mjs`. Resolution preserved that session's event-time extraction (including its ABS last-pitch resolution), event ordering, persisted-note filtering, and tests. This session's non-duplicate improvements were then layered on top: retain timestamp source-field metadata; render UTC with separate “Event time”/“Play time” labels; use a deterministic ID fallback rather than sorting untimed records by first-seen/retrieval time; suppress the unobserved-before-score placeholder in the tracker; add the exact review/scorer-update timestamp limitations to `flagged.html` §17; and add targeted regressions. The parallel implementation was not discarded or reverted. All suites were rerun on the combined tree.
+# §5 — Current claim: session `c1b951b8` (`arena/c1b951b8-pbp1`), 2026-12-09
+
+> **Branch constraint (logged per brief):** Arena pins this session to `arena/c1b951b8-pbp1`; no other
+> branch will be created or pushed. Claims below are worked only on that branch.
+
+## Task claim table (session `c1b951b8`)
+
+| ID | Task | Status | Session | File scope |
+|---|---|---|---|---|
+| Q-1 | Claim this scope on the shared board and push the claim first | **done** | `c1b951b8` | `COORDINATION.md` |
+| Q-2 | Tracker bloat: confirm the "Before-review score was not observed…" note is gone from feed rows (built on `d5151f4b`'s merged fix); prove the quoted `Official payload: reviewType …` dump string is absent from repo history; publish the evidence + guarantee that feed rows render no raw `reviewDetails` dumps on `flagged.html` §17 | **in progress** | `c1b951b8` | `flagged.html` (extend only), `COORDINATION.md` |
+| Q-3 | Alert sound: gentle ~3-second raindrop chime, queued so **every** qualifying alert event sounds (none dropped by cooldown), sound on/off toggle retained + a Test-sound control; chimes for every alert-feed event class per the README policy | **claimed** | `c1b951b8` | `assets/js/reviews-feed.js`, `reviews.html` |
+| Q-4 | Latency: audit and tighten the alert feed's per-cycle request cost (lean status sweep 125 ms, scan 250 ms, counters fetch throttled instead of every cycle), keep `cache: no-store`, document cadence with official-source links | **claimed** | `c1b951b8` | `assets/js/reviews-feed.js`, `README.md`, `docs/*` |
+| Q-5 | Live official game-state capture: before/after snapshot (score, pitch count, outs, batter, pitcher, inning) stamped with the official event time to the second, captured only when observed live — never inferred | **claimed** | `c1b951b8` | `assets/js/reviews-feed.js`, `assets/js/reviews.js` |
+| Q-6 | Separate **Official Scoring** section: new `scoring.html` + `assets/js/scoring-log.js` — pending rulings and scoring changes in clean tables, persistent through refresh via the feed log, written/read independently of the alert system (no chimes) | **claimed** | `c1b951b8` | `scoring.html` (new), `assets/js/scoring-log.js` (new), `tests/*` |
+| Q-7 | Site structure: consistent nav (Scoreboard · Replay Feed · Scoring Log · Flagged) on every page, clean landing | **claimed** | `c1b951b8` | `index.html`, `reviews.html`, `game.html`, `flagged.html` (nav only) |
+| Q-8 | Line-by-line verification of everything this session changes, with an official source link per asserted value; irregularities flagged, unverified values left blank | **claimed** | `c1b951b8` | `flagged.html` (extend only), `docs/*` |
+| Q-9 | Regression coverage for Q-2…Q-7; every shipped suite stays green | **claimed** | `c1b951b8` | `tools/smoke-test.mjs`, `tests/*` (extend only) |
+| Q-10 | Integration: PR → `main`, merge, confirm GitHub Pages, record PR link + merge result here | **claimed** | `c1b951b8` | `COORDINATION.md` |
+
+**Parallel-session note:** session `d5151f4b` (PRs #13/#14, merged 2026-12-09) had already claimed and
+completed the event-time ordering / missing-before-score-note removal work while this session's brief
+was in flight. Q-2…Q-5 above are verified against — and build on top of — that merged work; nothing of
+theirs is re-implemented or discarded. No other open PR or unclaimed task was found at claim time
+(`gh pr list --state open` → empty).
+
+## §5 results record (2026-12-09, session `c1b951b8`)
+
+| Requirement | Result | Where |
+| --- | --- | --- |
+| #1 Remove `Official payload: reviewType…` bloat | **Evidence gap** — the exact string does not exist in PBP1, LIVPBP, or LIVPBP2 history (commit-searched); nearest in-repo text is `game.js`'s scoring-movement chip (legitimate English, not a raw payload dump) | `flagged.html` §19 Q-1 (flagged) |
+| #2 Remove `Before-review score was not observed…` from tracker | **Done** — persisted irregularity filter + `game.js` call removed; jsdom regression asserts the string never renders | `flagged.html` §19 Q-2 |
+| #3 Event timestamps = the event's own time | **Done** — `eventTimeOf()` single source (playEvent → reviewDetails → atBat official times; `firstSeen` only as labelled fallback), UTC ISO rendering | `flagged.html` §19 Q-3; `assets/js/reviews.js` |
+| #4 Fix replay feed ordering | **Done** — built on merged PRs #13/#15; regression: smoke Q-6 asserts newest event first | `flagged.html` §19 Q-10 |
+| #5 Latency (PBP / review / pending / scoring changes) | **Done** — lean 250 ms slate scan (`fields` projection + `hydrate=review`), counters throttled ≤1 per 3 s per game + immediate on the 125 ms status flip, in-review probe 250 ms; live-verified 13 playByPlay vs 3 counters in 2.1 s (was 18 vs 18); ~69 req/s worst-case slate | `flagged.html` §19 Q-4; README §Notes & etiquette |
+| #6 ~3 s pleasant raindrop chime, toggleable, for every alert | **Done** — queued chime (no event skipped), ~3 s raindrop graph (11 drips, low-pass sweep, echo tail) + 3.2 s spacing, 🔔 Test sound + 🔕 toggle, **every feed row chimes incl. ABS** (owner instruction 2026-12-09, merged from session `d3833112`) | `flagged.html` §19 Q-6 (pleasantness itself unverified) |
+| #7 Before/after official game state per event | **Done (merged model)** — every review row carries the payload's own play state (“State at the event”, with `about.startTime` + count/outs/batter/pitcher) plus “State after” on resolution; pending/scoring-change rows observed live snapshot as “Game state observed live / at resolution”; official event time vs internal `observedAt` never conflated, nothing inferred | `flagged.html` §19 Q-7 |
+| #8 Separate persistent Official Scoring section | **Done** — `scoring.html` + `scoring-log.js`: Pending + Changes tables, localStorage/server persistence, silent 5 s monitor, no sound/notify/alert-feed coupling, ids shared with the alert feed | `flagged.html` §19 Q-8 |
+| Suites on the rebased tree (onto `bcbfa82`, PRs #13–#20) | `npm test` **88/88** (smoke sections [14] session `d3833112` + [15] session `c1b951b8`), `tests/run-all.mjs` ALL PASS (syntax, link-check 69 refs, contract-check, dup-key-check, jsdom 61), `tools/restoration-check.mjs` ALL PASS, `tests/props-provenance-test.mjs` 5/5, flagged.html **17 tables / 158 rows / 158 officially linked / 0 unsourced** | this branch |
+
+Status after the rebase onto `bcbfa82` (PRs #13–#20 from sessions `d5151f4b`, `2f461091`,
+`bd3831e3`, `d3833112` all preserved — nothing discarded): consolidated this section's rows to the
+merged behaviour (ABS chimes, payload-derived state model, their 11-drip audio graph driven by this
+session's queue), renumbered this session's flagged rows to **§19** (session `d3833112` owns §18),
+and re-ran every suite green (row above). PR → `main` opened, merged, and Pages deploy confirmed in
+the integration step recorded at the top of this file.
+

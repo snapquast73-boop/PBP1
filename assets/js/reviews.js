@@ -523,6 +523,11 @@
           eventType: (play.result && play.result.eventType) || '',
           score: score,
           scoreAfter: scoreAfter,
+          /* Official count at the reviewed play — read from the payload's
+           * `count` node so a live-observed game-state snapshot can carry it
+           * (flat `outs`/`balls`/`strikes` above cover the row itself). */
+          count: (play.count && typeof play.count.balls === 'number' && typeof play.count.strikes === 'number')
+            ? { balls: play.count.balls, strikes: play.count.strikes } : null,
           possibleScore: possible,
           runsAtRisk: runs,
           runsAtRiskCount: runs.length,
@@ -621,6 +626,10 @@
         batter: (play.matchup && play.matchup.batter && play.matchup.batter.fullName) || '',
         pitcher: (play.matchup && play.matchup.pitcher && play.matchup.pitcher.fullName) || '',
         score: scoreOf(play, meta && meta.feed),
+        /* Official count/outs at the reviewed play — read from the payload. */
+        count: (play.count && typeof play.count.balls === 'number' && typeof play.count.strikes === 'number')
+          ? { balls: play.count.balls, strikes: play.count.strikes } : null,
+        outs: (play.count && typeof play.count.outs === 'number') ? play.count.outs : null,
         /* Official clock + full state of the un-scored at-bat, so the pending log
          * can record exactly what the payload said and when. */
         eventTime: pendingStamp.eventTime,
@@ -867,6 +876,8 @@
     runsForEvent: runsForEvent,
     runsScoredInPlay: runsScoredInPlay,
     scoreOf: scoreOf,
+    eventTimeOf: eventTimeOf,
+    eventTimeSourceOf: eventTimeSourceOf,
     extractReviews: extractReviews,
     eventTimestampOf: eventTimestampOf,
     eventMs: eventMs,

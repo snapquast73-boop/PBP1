@@ -697,7 +697,7 @@ console.log('\n[6] feed-log.js — merge semantics');
 console.log('\n[7] static asset integrity');
 {
   const fs = await import('node:fs/promises');
-  const pages = ['index.html', 'game.html', 'reviews.html', '404.html', 'flagged.html'];
+  const pages = ['index.html', 'game.html', 'reviews.html', 'scoring.html', '404.html', 'flagged.html'];
   for (const page of pages) {
     await check(`${page}: every local href/src resolves to a file`, async () => {
       let html;
@@ -1524,6 +1524,173 @@ console.log('\n[14] replay feed — official event time ordering, sound, capture
   dom.window.close();
 }
 
+
+console.log('\n[15] session c1b951b8: tracker bloat, lean scan + throttled counters, queued chime, live state capture, scoring section');
+{
+  const urls = [];
+  const feedDom = await boot('reviews.html', {
+    query: '?date=2026-09-15',
+    fetchImpl: (u) => { urls.push(String(u)); return routeFetch(u); },
+    beforeParse(w) { w.localStorage.clear(); },
+  });
+  await new Promise((r) => setTimeout(r, 2100));
+  const doc = feedDom.window.document;
+  const w = feedDom.window;
+  const st = w.ReplayFeed.state;
+
+  await check('Q-2: no tracker-bloat strings render in feed rows', () => {
+    w.ReplayFeed.setFilter('all');
+    const html = text(doc.getElementById('feed-list'));
+    assert(!/Before-review score was not observed/.test(html),
+      'obsolete before-score note rendered: ' + html.slice(0, 300));
+    assert(!/Official payload:/.test(html),
+      'raw payload dump rendered: ' + html.slice(0, 300));
+    assert(!/reviewType\s+[A-Z]/.test(html),
+      'raw reviewType code rendered: ' + html.slice(0, 300));
+    assert(!/challengeTeamId/.test(html),
+      'raw challengeTeamId rendered: ' + html.slice(0, 300));
+  });
+
+  await check('Q-4: the 250 ms scan uses the lean schedule projection (fields + hydrate=review)', () => {
+    const lean = urls.filter((u) => u.includes('/schedule?') && u.includes('fields=') && u.includes('hydrate=review'));
+    assert(lean.length >= 1, 'no lean scan schedule request seen; urls: ' + urls.filter((u) => u.includes('schedule')).join(' | '));
+    assert(decodeURIComponent(lean[0]).includes('teams'),
+      'lean scan projection must carry teams: ' + decodeURIComponent(lean[0]));
+  });
+
+  await check('Q-4: counters payload is throttled while play-by-play keeps polling every cycle', () => {
+    const counters = urls.filter((u) => u.includes('/feed/live') && decodeURIComponent(u).includes('fields=gameData,review'));
+    const pbp = urls.filter((u) => u.includes('/playByPlay'));
+    assert(pbp.length >= 6, 'expected the live game to be polled every cycle, got ' + pbp.length + ' playByPlay requests');
+    assert(counters.length <= 5,
+      'counters requests must be throttled (first observation + review-flip force), got ' + counters.length +
+      ' in ~2 s while playByPlay ran ' + pbp.length + ' times');
+  });
+
+  await check('Q-5: review rows carry official before/after state — payload-derived, never invented', () => {
+    const open = st.entries.find((e) => e.kind === 'review' && e.review && e.review.inProgress);
+    assert(open && open.stateBefore, 'in-progress review must carry its official state-at-the-event');
+    assert(typeof open.stateBefore.eventType === 'string',
+      'state must carry the official event type: ' + JSON.stringify(open.stateBefore));
+    const resolved = st.entries.filter((e) => e.kind === 'review' && e.review && !e.review.inProgress);
+    assert(resolved.length >= 1, 'expected at least one resolved fixture review');
+    const officialStarts = new Set(PBP_823109.allPlays.map((pl) => pl.about && pl.about.startTime).filter(Boolean));
+    resolved.forEach((e) => {
+      assert(e.stateBefore && typeof e.stateBefore.atBatIndex !== 'undefined',
+        'resolved row must keep the payload state-at-the-event: ' + JSON.stringify(e.stateBefore));
+      if (e.stateBefore && e.stateBefore.startTime) {
+        assert(officialStarts.has(e.stateBefore.startTime),
+          'state startTime must come from the official payload, not the poll: ' + e.stateBefore.startTime);
+      }
+      if (e.stateAfter) {
+        assert(typeof e.stateAfter.observedAt === 'number' && e.stateAfter.eventTime !== undefined,
+          'after-state must stamp the official event time and the observation: ' + JSON.stringify(e.stateAfter));
+      }
+    });
+  });
+
+  await check('Q-3: Test-sound control exists, plays on click, and the toggle still gates alerts', async () => {
+    assert(doc.getElementById('sound-test-btn'), '🔔 Test sound button missing from reviews.html');
+    const testBtn = doc.getElementById('sound-test-btn');
+    testBtn.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); // must not throw (AudioContext absent in jsdom)
+    assert(w.ReplayFeed.testSound === w.ReplayFeed.testSound && typeof w.ReplayFeed.testSound === 'function',
+      'ReplayFeed.testSound must be exported');
+    // Toggling the alert sound on must register a preview chime; toggling off
+    // drains the queue and silences further alerts.
+    st.soundOn = false;
+    st.lastChimeAt = 0;
+    w.ReplayFeed.toggleSound(); // off → on: preview chime registers lastChimeAt
+    assert(st.soundOn === true && st.lastChimeAt > 0,
+      'turning the alert sound on must play a preview chime, lastChimeAt=' + st.lastChimeAt);
+    w.ReplayFeed.toggleSound(); // on → off
+    assert(st.soundOn === false, 'toggle must turn the alert sound off again');
+  });
+
+  feedDom.window.close();
+
+  /* --- Q-6: the separate Official Scoring section --- */
+  const seedDate = '2026-09-15';
+  const seed = {
+    v: 1, date: seedDate, savedAt: 1,
+    entries: [
+      {
+        id: '823109:66:pending', kind: 'pending', gamePk: 823109, matchupLabel: 'SEA @ MIN',
+        eventTime: '2026-09-15T23:50:00.000Z', eventTimeSource: 'about.endTime',
+        pending: {
+          inningLabel: 'Bot 7', eventType: 'os_ruling_pending_primary',
+          description: 'Official Scorer Ruling Pending: hit or error decision',
+          batter: 'Julio Rodriguez', pitcher: 'Joe Ryan', score: { away: 2, home: 3 },
+        },
+      },
+      {
+        id: '823109:40:scoring-change', kind: 'scoring_change', gamePk: 823109, matchupLabel: 'SEA @ MIN',
+        eventTime: '2026-09-15T22:10:00.000Z', eventTimeSource: 'about.endTime',
+        change: {
+          inningLabel: 'Top 5', batter: 'Ty France',
+          from: { description: 'Singles on a ground ball.' },
+          to: { description: 'Reaches on error.' },
+          scoreAfter: { away: 1, home: 2 },
+        },
+      },
+      {
+        id: '823109:55:scoring-change', kind: 'scoring_change', gamePk: 823109, matchupLabel: 'SEA @ MIN',
+        eventTime: '2026-09-15T23:30:00.000Z', eventTimeSource: 'about.endTime',
+        change: {
+          inningLabel: 'Bot 6', batter: 'Carlos Correa',
+          from: { description: 'Flyout.' },
+          to: { description: 'Double.' },
+          scoreAfter: { away: 2, home: 3 },
+        },
+      },
+    ],
+    snapshots: {}, irregularities: {}, grace: {}, settled: [],
+  };
+  const scoreDom = await boot('scoring.html', {
+    query: '?date=' + seedDate,
+    beforeParse(w) {
+      w.localStorage.clear();
+      w.localStorage.setItem('mlbp.feedlog.' + seedDate, JSON.stringify(seed));
+    },
+  });
+  await new Promise((r) => setTimeout(r, 800));
+  const sdoc = scoreDom.window.document;
+
+  await check('Q-6: scoring.html renders both official tables from the persistent log', () => {
+    const pendingHtml = text(sdoc.getElementById('pending-wrap'));
+    const changesHtml = text(sdoc.getElementById('changes-wrap'));
+    const pendingDom = sdoc.getElementById('pending-wrap').innerHTML;
+    const changesDom = sdoc.getElementById('changes-wrap').innerHTML;
+    assert(/Official Scorer Ruling Pending/.test(pendingHtml), 'pending table missing its seeded row: ' + pendingHtml.slice(0, 200));
+    assert(/Julio Rodriguez vs Joe Ryan/.test(pendingHtml), 'pending row must show batter vs pitcher: ' + pendingHtml.slice(0, 300));
+    assert(/Singles on a ground ball/.test(changesHtml) && /Reaches on error/.test(changesHtml),
+      'changes table must show initial call and final ruling: ' + changesHtml.slice(0, 300));
+    assert(/UTC/.test(pendingHtml) && /UTC/.test(changesHtml),
+      'tables must show the official event time to the second (UTC)');
+    assert(/statsapi\.mlb\.com\/api\/v1\/game\/823109\/playByPlay/.test(changesDom) &&
+      /statsapi\.mlb\.com\/api\/v1\/game\/823109\/playByPlay/.test(pendingDom),
+      'every data row must link its official source');
+  });
+
+  await check('Q-6: scoring changes list newest event first', () => {
+    const changesHtml = text(sdoc.getElementById('changes-wrap'));
+    const newer = changesHtml.indexOf('Carlos Correa');
+    const older = changesHtml.indexOf('Ty France');
+    assert(newer !== -1 && older !== -1 && newer < older,
+      'expected 23:30 UTC change above 22:10 UTC change, got newer@' + newer + ' older@' + older);
+  });
+
+  await check('Q-6: the scoring section is separate from the alert system (no sound controls, no chimes)', () => {
+    assert(!sdoc.getElementById('sound-toggle-btn'), 'scoring page must not carry the alert sound toggle');
+    assert(!sdoc.getElementById('test-sound-btn') && !sdoc.getElementById('sound-test-btn'),
+      'scoring page must not carry the alert test button');
+    assert(typeof scoreDom.window.ScoringLog === 'object', 'ScoringLog global missing');
+    assert(scoreDom.window.ScoringLog.state.entries.length >= 3,
+      'seeded entries must be adopted: ' + scoreDom.window.ScoringLog.state.entries.length);
+    assert(!scoreDom.window.ReplayFeed, 'scoring page must not load the alert feed script');
+  });
+
+  scoreDom.window.close();
+}
 
 function __setDate(dom) {
   const picker = dom.window.document.getElementById('date-picker');

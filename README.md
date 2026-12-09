@@ -195,17 +195,22 @@ mlb.com uses, re-implemented from scratch in vanilla HTML/CSS/JS.
     **Challenges**, **Reviews**, **Boundary Calls**, **Under Review**,
     **⚠️ Runs at Risk** —,
     summary stats for the whole day, and an optional **sound alert** — a gentle
-    synthesized raindrop chime (three soft drops blooming into a warm two-note
-    chime, ~1.2s, pure sine tones with a light echo) when a new challenge, review,
-    or boundary call lands. It is off by default, remembers your choice per
-    browser, and never fires for routine ABS pitch challenges (the run-at-risk
-    case below is the one exception, and it uses this exact same chime).
+    synthesized **~3-second raindrop** (sparse soft sine drops over ~2.6s with a
+    light echo tail, low master gain so it stays pleasant heard all day) when a
+    new challenge, review, official-scorer pending ruling, official scoring
+    change, or boundary call lands — **every row that appears in the alert
+    feed**, ABS pitch challenges included (owner instruction, 2026-12-09). It is
+    off by default and remembers your choice per browser. Chimes **queue
+    instead of being dropped**: overlapping events play back-to-back 3.2s
+    apart, so every qualifying alert is heard, and the **🔔 Test sound** button
+    plays one chime on demand (whether the toggle is on or off) to verify the
+    alert path at any time.
   - **⚠️ Runs at Risk — "could this review take a run OFF the board?"** The feed
     tracks, per review, whether the call on the field credited runs to the very
     event now under review, so an overturn could remove them from the score. When
     it can, you get, immediately: the **same gentle raindrop chime** used for any
     new review (one alert sound for the whole page — it is literally the same
-    audio graph, and shares its 2.5s cooldown), an
+    audio graph, queued so no event is ever skipped), an
     optional **desktop notification**, a persistent **red banner** at the top of
     the page listing every affected game with the call-stands score and — only
     when the payload actually supports it — the score if the runs come off,
@@ -245,14 +250,22 @@ mlb.com uses, re-implemented from scratch in vanilla HTML/CSS/JS.
   the lean probe (~3 KB) while the 1–2MB full feed is still downloading (and
   while a review is in flight the page probes the lean play-by-play endpoint
   every **250ms**, pulling the full feed only when the review state flips). The
-  Replay Feed scans every live game's play-by-play every **250ms** and sweeps the
+  Replay Feed scans every live game's play-by-play every **250ms** (against a
+  lean slate projection — `fields` for status/teams/gameDate plus the official
+  `review` counters hydrate, no linescore/decisions/probablePitcher payload)
+  and sweeps the
   whole slate's official status every **125ms**; a game that flips into a review
   *during* a scan is fetched out of band instead of waiting for that scan to
-  finish. The scoreboard keeps its 500ms hydrated-schedule poll and adds the same
+  finish. The per-game challenge-counters request is throttled to at most one
+  per **3s** (plus an immediate fetch on every review-status flip — exactly
+  when the official counters move), so each 250ms cycle spends its budget on
+  play-by-play. The scoreboard keeps its 500ms hydrated-schedule poll and adds the same
   **125ms status sweep** for the review ticker. When the persistence server is running, a **live push**
   (server-sent events) delivers every tracked entry recorded by another tab or
-  browser as soon as it is written — the Replay Feed is the only writer of that
-  log, and its write is coalesced at ≤1/s — while the periodic pull stays as the
+  browser as soon as it is written — the writers are the Replay Feed and the
+  silent Official Scoring monitor on `scoring.html` (each save merges into the
+  stored log first, so neither drops the other's rows), and writes are
+  coalesced at ≤1/s — while the periodic pull stays as the
   fallback (and for static hosting). Post-Final scorer rulings are re-scanned every **1s** for the
   first two minutes, then 2.5s to five minutes, then 15s inside a bounded
   30-minute grace. Works on desktop and mobile.
@@ -297,6 +310,7 @@ This project does the same thing with its own front end. The API calls we make:
 | Games for a date (scoreboard cards, probables, live count) | `GET /api/v1/schedule?sportId=1&date=YYYY-MM-DD&hydrate=probablePitcher,linescore,decisions,review` | [schedule (2026-10-28)](https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=2026-10-28&hydrate=probablePitcher,linescore,decisions,review) |
 | **Review status for the whole slate** (Replay Feed's 250ms watcher) | `GET /api/v1/schedule?sportId=1&date=YYYY-MM-DD&fields=dates,games,gamePk,season,status,abstractGameState,codedGameState,detailedState,statusCode,reason,startTimeTBD,abstractGameCode` | [slate status projection](https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=2026-10-28&fields=dates,games,gamePk,season,status,abstractGameState,codedGameState,detailedState,statusCode,reason,startTimeTBD,abstractGameCode) |
 | **Review status for one game** (game page's 250ms status watcher, ~150 B) | `GET /api/v1.1/game/{gamePk}/feed/live?fields=gameData,status,abstractGameState,codedGameState,detailedState,statusCode,reason,startTimeTBD,abstractGameCode` | [game status projection](https://statsapi.mlb.com/api/v1.1/game/849799/feed/live?fields=gameData,status,abstractGameState,codedGameState,detailedState,statusCode,reason,startTimeTBD,abstractGameCode) |
+| **Replay Feed's 250ms scan slate** (status + teams + gameDate + official challenge counters; no linescore/decisions/probablePitcher) | `GET /api/v1/schedule?sportId=1&date=YYYY-MM-DD&hydrate=review&fields=dates,date,games,gamePk,gameDate,officialDate,season,status,…,teams,away,home,team,id,name,abbreviation,review,hasChallenges,used,remaining` | [lean scan projection](https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=2026-08-26&fields=dates,date,games,gamePk,gameDate,officialDate,season,status,abstractGameState,codedGameState,detailedState,statusCode,reason,startTimeTBD,abstractGameCode,teams,away,home,team,id,name,abbreviation) · [with review hydrate](https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=2026-08-26&hydrate=review&fields=dates,games,gamePk,review,hasChallenges,away,home,used,remaining) |
 | Official game-status registry (source of every review `statusCode` + `reason`) | `GET /api/v1/gameStatus` | [gameStatus registry](https://statsapi.mlb.com/api/v1/gameStatus) |
 | Full game state — play-by-play, current at-bat, linescore, box score, decisions, rosters | `GET /api/v1.1/game/{gamePk}/feed/live` | [feed/live v1.1](https://statsapi.mlb.com/api/v1.1/game/849799/feed/live) |
 | Fallback feed (older games) | `GET /api/v1/game/{gamePk}/feed/live` | [feed/live v1](https://statsapi.mlb.com/api/v1/game/744932/feed/live) |
@@ -396,6 +410,7 @@ for archived games the request is scoped to the feed's game season.
 ├── index.html                 # Scoreboard page (all games for a date; ?date=YYYY-MM-DD)
 ├── game.html                  # Game page (?gamePk=<id>)
 ├── reviews.html               # All-games Replay Feed (?date=YYYY-MM-DD; live review feed)
+├── scoring.html               # Official Scoring Log (?date=YYYY-MM-DD; pending + changes, silent)
 ├── 404.html
 ├── flagged.html               # ⚑ Flagged for Review — irregularities + official source links
 ├── assets/
@@ -405,6 +420,7 @@ for archived games the request is scoped to the feed's game season.
 │       ├── ui.js              # Shared UI: team logos, colors, count dots, runners diamond
 │       ├── reviews.js         # Challenge & replay review parser (Manager, Crew Chief, ABS)
 │       ├── reviews-feed.js    # All-games Replay Feed logic (diff helpers + page)
+│       ├── scoring-log.js     # Official Scoring section (silent monitor + persistent tables)
 │       ├── scoreboard.js      # Scoreboard page logic
 │       ├── feed-log.js        # Per-date feed log: localStorage + optional server.mjs sync/SSE
 │       ├── props.js           # Two-sided hit model, stat cache, Props & Matchup tab
@@ -454,12 +470,18 @@ changes) is persistent across the website:
   write is also pushed to the other open pages over
   `GET /api/feed-log/stream?date=<date>` (server-sent events, ~3s reconnect hint,
   20s heartbeat), so a challenge, review, pending ruling or scoring change recorded in
-  one browser (a Replay Feed must be open somewhere — it is the only writer) shows up
+  one browser (written by the Replay Feed or by the silent Official Scoring
+  monitor on `scoring.html`; every save merges into the stored log first, so the
+  two writers never drop each other's rows) shows up
   in the others as soon as that write lands, instead of on their next poll; the
   periodic pull remains the fallback when the stream is unavailable (static
   hosting, no `EventSource`, blocked connection).
 - **Across the website**:
   - `reviews.html`: renders the All feed and dedicated ✏️ Scoring Changes tab.
+  - `scoring.html`: the **separate Official Scoring section** — two source-linked
+    tables (Official Scoring Pending, Official Scoring Changes) persisted through
+    refresh via the same per-date log, with its own silent 5s monitor; it carries
+    no sound controls and never touches the alert feed.
   - `game.html`: dedicated **Challenges & Reviews** tab displays official scoring changes
     with full initial-call-to-final-ruling breakdown, and updates the tab badge.
   - `index.html`: scoreboard cards display the `✏️ N Scoring Change(s)` indicator.
@@ -538,10 +560,14 @@ GitHub Actions**.
   slow down. The live push is server-side (same-origin `EventSource`) and adds
   no requests to MLB's API. The Replay Feed scans live games'
   playByPlay (the light, `fields`-projected endpoint — no boxscore/rosters)
-  every 250ms, subtracts scan time from the next wait, fetches in-review games
+  every 250ms against a lean slate projection, throttles the per-game counters
+  request to ≤1 per 3s per game (plus one per review-status flip), subtracts
+  scan time from the next wait, fetches in-review games
   first, and only re-renders when a review event actually changes. Worst case
   on a full ~15-game slate that is ~60 playByPlay requests/s plus ~4 tiny
-  status sweeps/s (~68 req/s, single client, since the sweep went 250ms → 125ms)
+  status sweeps/s plus ≤5 throttled counters requests/s (~69 req/s, single
+  client, since the sweep went 250ms → 125ms and counters stopped riding every
+  cycle)
   — far below "thousands of requests per second", and the same cadence the page
   already used whenever any review was in flight. The 1s post-Final tier adds
   ~70 requests per finished game

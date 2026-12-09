@@ -83,18 +83,29 @@ async function stubFetch(url) {
       ],
     });
   }
-  // Schedule (both the hydrated scoreboard call and the lean status sweep).
+  // Schedule (hydrated scoreboard call, the Replay Feed's lean+hydrate=review
+  // scan projection, and the lean status sweep). The lean branch mirrors the
+  // official fields projection the pages request: status + teams + gameDate
+  // (+ `review` counters when hydrate=review is present).
   if (/\/api\/v1\/schedule/.test(u)) {
     const lean = /fields=/.test(u);
     if (!lean) return jsonResponse(schedule);
+    const wantsReview = /hydrate=review/.test(u);
     return jsonResponse({
       dates: [
         {
-          games: schedule.dates[0].games.map((g) => ({
-            gamePk: g.gamePk,
-            season: g.season,
-            status: g.status,
-          })),
+          games: schedule.dates[0].games.map((g) => {
+            const row = {
+              gamePk: g.gamePk,
+              season: g.season,
+              gameDate: g.gameDate,
+              officialDate: g.officialDate,
+              status: g.status,
+              teams: g.teams,
+            };
+            if (wantsReview && g.review) row.review = g.review;
+            return row;
+          }),
         },
       ],
     });
@@ -248,6 +259,11 @@ console.log(`jsdom-render-test: ${LIVE ? 'LIVE official API' : 'fixtures'} mode`
   const feedText = textOf(doc.querySelector('#feed-list'));
   check('reviews: feed rendered', feedText.length > 0, feedText.slice(0, 160));
   check('reviews: reviewed play surfaced', /Hit by pitch|challenge|review/i.test(feedText), feedText.slice(0, 200));
+  check('reviews: no tracker-bloat strings in the rendered feed', (() => {
+    const html = doc.querySelector('#feed-list') ? doc.querySelector('#feed-list').innerHTML : '';
+    return !/Before-review score was not observed/.test(html) &&
+      !/Official payload:/.test(html) && !/challengeTeamId/.test(html);
+  })(), textOf(doc.querySelector('#feed-list')).slice(0, 200));
   const timestamped = doc.querySelector('.feed-event-time[data-event-time]');
   check('reviews: displays the official play timestamp, not retrieval time',
     !!timestamped && timestamped.getAttribute('datetime') === '2026-08-28T22:08:00.000Z' &&
@@ -337,6 +353,56 @@ console.log(`jsdom-render-test: ${LIVE ? 'LIVE official API' : 'fixtures'} mode`
   check('reviews: refresh suppresses obsolete missing-before-score note but preserves other audit notes',
     !notes.some((n) => /Before-review score was not observed/.test(n)) &&
       notes.includes('Independent payload irregularity retained for audit.'), JSON.stringify(notes));
+  close();
+}
+
+/* 3a. Official Scoring section — its own page, persistent log, no alerts */
+{
+  const seedDate = '2026-08-28';
+  const { doc, errors, close, window } = await render('scoring.html', {
+    query: '?date=' + seedDate,
+    wait: 900,
+    before(win) {
+      win.localStorage.setItem('mlbp.feedlog.' + seedDate, JSON.stringify({
+        v: 1, date: seedDate, savedAt: 1,
+        entries: [
+          {
+            id: '823015:66:pending', kind: 'pending', gamePk: 823015, matchupLabel: 'BAL @ STL',
+            eventTime: '2026-08-26T23:55:00.000Z', eventTimeSource: 'about.endTime',
+            pending: {
+              inningLabel: 'Top 9', eventType: 'os_ruling_pending_primary',
+              description: 'Official Scorer Ruling Pending',
+              batter: 'Adley Rutschman', pitcher: 'Sonny Gray', score: { away: 3, home: 2 },
+            },
+          },
+          {
+            id: '823015:30:scoring-change', kind: 'scoring_change', gamePk: 823015, matchupLabel: 'BAL @ STL',
+            eventTime: '2026-08-26T23:30:00.000Z', eventTimeSource: 'about.endTime',
+            change: {
+              inningLabel: 'Top 6', batter: 'Gunnar Henderson',
+              from: { description: 'Singles.' }, to: { description: 'Double.' },
+              scoreAfter: { away: 2, home: 1 },
+            },
+          },
+        ],
+        snapshots: {}, irregularities: {}, grace: {}, settled: [],
+      }));
+    },
+  });
+  const pendingText = textOf(doc.querySelector('#pending-wrap'));
+  const changesText = textOf(doc.querySelector('#changes-wrap'));
+  check('scoring: pending table renders from the persistent log', /Adley Rutschman vs Sonny Gray/.test(pendingText), pendingText.slice(0, 200));
+  check('scoring: changes table shows initial call and final ruling', /Singles\./.test(changesText) && /Double\./.test(changesText), changesText.slice(0, 200));
+  check('scoring: official event time shown to the second (UTC)', /2026-08-26 23:55:00 UTC/.test(pendingText), pendingText.slice(0, 300));
+  check('scoring: every data row links the official playByPlay source',
+    /statsapi\.mlb\.com\/api\/v1\/game\/823015\/playByPlay/.test(doc.querySelector('#pending-wrap').innerHTML) &&
+    /statsapi\.mlb\.com\/api\/v1\/game\/823015\/playByPlay/.test(doc.querySelector('#changes-wrap').innerHTML),
+    textOf(doc.querySelector('#changes-wrap')).slice(0, 200));
+  check('scoring: no alert-sound controls on the page (separate from the alert system)',
+    !doc.querySelector('#sound-toggle-btn') && !doc.querySelector('#test-sound-btn') &&
+    !doc.querySelector('#sound-test-btn') &&
+    typeof window.ScoringLog === 'object');
+  check('scoring: no uncaught errors', errors.length === 0, errors.join(' | '));
   close();
 }
 
