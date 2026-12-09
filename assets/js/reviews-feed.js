@@ -1180,7 +1180,26 @@
           '</div>';
         offerRecentDate();
       } else {
-        list.innerHTML = '<div class="feed-empty">' + UI.esc(emptyNote) + '</div>';
+        /* Rows exist for this date but none match the filter.  Say so and point
+         * at the tab that holds them: an "All" tab that hides ABS pitch
+         * challenges must not look like a broken feed. */
+        var elsewhere = [];
+        [['abs', 'ABS pitch challenge', 'isABS'], ['challenges', 'manager challenge', 'manager'], ['reviews', 'umpire review', 'umpire']]
+          .forEach(function (t) {
+            var n = state.entries.filter(function (e) {
+              if (t[0] === 'abs') return e.review && e.review.isABS;
+              if (t[0] === 'challenges') return e.review && e.review.family === 'manager';
+              return e.review && (e.review.family === 'umpire' || e.review.family === 'replay');
+            }).length;
+            if (n) elsewhere.push(n + ' ' + t[1] + (n === 1 ? '' : 's'));
+          });
+        list.innerHTML = '<div class="feed-empty">' + UI.esc(emptyNote) +
+          (elsewhere.length
+            ? ' This date has ' + UI.esc(elsewhere.join(' · ')) +
+              ' — open the matching tab above. (ABS pitch challenges have their own tab and are ' +
+              'never mixed into All.)'
+            : '') +
+          '</div>';
       }
       return;
     }
