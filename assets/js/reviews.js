@@ -174,6 +174,26 @@
     return count;
   }
 
+  /* Exact timestamp supplied by StatsAPI for the underlying game event.
+   * Event-level timestamps are preferred when the review is attached to a
+   * playEvent (notably pitch challenges); play-level reviews use about time.
+   * Return the source string unchanged so the feed never substitutes poll or
+   * retrieval time for event time. */
+  function eventTimeOf(play, eventIndex) {
+    var about = (play && play.about) || {};
+    var event = eventIndex !== null && eventIndex !== undefined
+      ? ((play && play.playEvents) || [])[eventIndex]
+      : null;
+    var candidates = event
+      ? [event.endTime, event.startTime, about.endTime, about.startTime]
+      : [about.endTime, about.startTime];
+    for (var i = 0; i < candidates.length; i += 1) {
+      var value = candidates[i];
+      if (typeof value === 'string' && value && isFinite(Date.parse(value))) return value;
+    }
+    return null;
+  }
+
   function scoreOf(play, feed) {
     var res = (play && play.result) || {};
     var away = res.awayScore;
@@ -356,6 +376,7 @@
           challengerRole: info.isABS ? absChallengerRole(play, eventDescription, playDesc, battingSide, side) : null,
           inProgress: details.inProgress === true,
           isOverturned: typeof details.isOverturned === 'boolean' ? details.isOverturned : null,
+          eventTime: eventTimeOf(play, info.isABS && absIndex !== null ? absIndex : playIndex),
           outcome: outcomeLabel(details),
           description: eventDescription || playDesc,
           playDescription: playDesc,
@@ -459,6 +480,7 @@
         batter: (play.matchup && play.matchup.batter && play.matchup.batter.fullName) || '',
         pitcher: (play.matchup && play.matchup.pitcher && play.matchup.pitcher.fullName) || '',
         score: scoreOf(play, meta && meta.feed),
+        eventTime: eventTimeOf(play, null),
         teams: (meta && meta.teams) || null,
         source: 'GET /api/v1/eventTypes — os_ruling_pending_primary / os_ruling_pending_prior (' +
           (res.eventType === PENDING_RULING_TYPES[0] ? 'primary' : 'prior') + ')',
@@ -482,6 +504,7 @@
     });
     return {
       atBatIndex: Number(about.atBatIndex),
+      eventTime: eventTimeOf(play, null),
       eventType: res.eventType || '',
       isOut: res.isOut === true,
       outs: typeof count.outs === 'number' ? count.outs : null,
@@ -536,6 +559,7 @@
           from: before,
           to: after,
           scoreAfter: { away: after.awayScore, home: after.homeScore },
+          eventTime: after.eventTime,
           attribution: 'Official scorer / Elias / club review — see mlb.com/official-information/scoring-changes',
         });
       } else if (before.description !== after.description || before.rbi !== after.rbi ||

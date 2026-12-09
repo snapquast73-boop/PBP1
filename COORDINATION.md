@@ -1,6 +1,21 @@
 # COORDINATION.md — shared task board
 
 Repo: `snapquast73-boop/PBP1` · Site: **https://snapquast73-boop.github.io/PBP1/**
+
+## Current task claim — session `d5151f4b` (`arena/d5151f4b-pbp1`)
+
+| Task | Status | Session | File scope |
+|---|---|---|---|
+| Stabilize Replay Feed ordering by official event time; show event time rather than retrieval time; remove unhelpful missing-before-score tracker note; add regression coverage | **done** | `d5151f4b` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `tools/smoke-test.mjs`, `tests/jsdom-render-test.mjs`, `COORDINATION.md` |
+
+Branch constraint: Arena pins this work to `arena/d5151f4b-pbp1`; no other branch will be created or pushed.
+
+Completion record:
+
+- Official evidence: [MLB StatsAPI game 823088 play-by-play](https://statsapi.mlb.com/api/v1/game/823088/playByPlay) was fetched and read. Its returned records contain `allPlays[].about.startTime/endTime` and `playEvents[].startTime/endTime`; these are the event timestamps used. Missing or invalid timestamps remain visibly unavailable rather than being filled with fetch time.
+- Implementation: review rows use the referenced playEvent end/start time (pitch-level ABS) or play `about` end/start time; pending scorer rulings and reclassified plays use their play's `about` timestamp. The feed sorts newest official event time first, retains stable ordering on updates, and uses first-seen ordering only when the official timestamp is absent. The displayed time is derived from `eventTime`; `lastSeen` remains internal retrieval metadata. Previously persisted “Before-review score was not observed…” irregularity notes are filtered from the feed; Before remains null and is not inferred.
+- Verification: `npm test` → 64/64; `node tests/jsdom-render-test.mjs` → 49/49; `node tests/run-all.mjs` → syntax, 48 local refs, 8 bindings, and render checks pass; `node tools/restoration-check.mjs` → ALL CHECKS PASSED; `node --check` on changed JS and `git diff --check` pass.
+- No new official values were added to site tables. Live alert cadence and sound behavior were not changed; this patch fixes chronology and presentation only. Static GitHub Pages keeps the documented browser-local persistent log; shared persistence still requires the optional server.
 Integration session: **`arena/1ca015c3-pbp1`** (session id `1ca015c3`), branched from `main` @ `4ddfff9`.
 
 > **Purpose.** `PBP1` is a working copy of the best-running reference site
