@@ -19,8 +19,10 @@
  *   scoring_change   — an at-bat the payload reclassified between two polls
  *                      (hit↔error, out↔hit, extra base …), with the exact
  *                      wording and full state before and after
- *   review_outcome   — a review that resolved (overturned / stands) together
- *                      with the official call-on-field state it resolved over
+ *
+ * Review outcomes are NOT logged here: they belong to the alert feed above, and
+ * keeping this section to the two official-scoring cases is what makes it easy
+ * to review.
  *
  * Every record carries the OFFICIAL event clock (the play's `about.startTime`,
  * millisecond precision) and the local time the record was captured, kept as
@@ -185,7 +187,7 @@
   }
 
   function counts() {
-    var out = { pending: 0, scoring_change: 0, review_outcome: 0, total: state.records.length };
+    var out = { pending: 0, scoring_change: 0, total: state.records.length };
     state.records.forEach(function (r) {
       if (r && out[r.kind] !== undefined) out[r.kind] += 1;
     });

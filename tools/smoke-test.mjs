@@ -1193,6 +1193,13 @@ console.log('\n[13] reference-parity fixes (session 6e2a58d9: G-2…G-5, G-9)');
     mutDom.window.ReplayFeed.setFilter('all');
     const html = text(mutDom.window.document.getElementById('feed-list'));
     assert(html.includes('Official Scoring Change'), 'scoring change must render in All');
+    /* And the same fact is written to the SEPARATE capture log, with the official
+     * before/after state. */
+    const capRecords = mutDom.window.CaptureLog.state.records;
+    const change = capRecords.find((r) => r.kind === 'scoring_change');
+    assert(!!change, 'scoring change must also be captured in the separate log, got ' + capRecords.length + ' records');
+    assert(/Initial call|final/i.test(change.detail), 'capture record must quote the official wording: ' + change.detail);
+    assert(change.before && change.after, 'capture record must hold both official states');
     mutDom.window.close();
   });
 

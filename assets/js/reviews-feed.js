@@ -389,26 +389,6 @@
        * existing object, so flags like `warned` live there. */
       entry = state.entries.find(function (e) { return e.id === entry.id; }) || entry;
 
-      /* Capture log: the resolved official wording and state after the review
-       * ("overturned / stands") is a scoring-relevant official record.  Kept in
-       * the separate capture log, not in the alert feed. */
-      if (!review.inProgress && typeof review.isOverturned === 'boolean') {
-        captureRecord({
-          key: 'review-outcome|' + review.id,
-          kind: 'review_outcome',
-          gamePk: game.gamePk,
-          matchupLabel: entry.matchupLabel,
-          eventTime: review.eventTime || null,
-          eventTimeBasis: review.eventTimeBasis || '',
-          atBatIndex: review.atBatIndex,
-          inningLabel: review.inningLabel,
-          headline: review.typeLabel + (review.reason ? ': ' + review.reason : ''),
-          detail: 'Official ruling: ' + review.outcome + ' (reviewDetails.isOverturned = ' + review.isOverturned + ')',
-          before: review.stateBefore || null,
-          after: review.stateBefore || null,
-        });
-      }
-
       /* Chime policy (uploaded reviews.html button title): a gentle raindrop
        * chime for new challenges / reviews / boundary calls, official-scorer
        * pending rulings and official scoring changes — not routine ABS
@@ -581,6 +561,15 @@
         state.games = flattenGames(payload);
         var now = Date.now();
         var due = state.games.filter(function (g) { return shouldFetch(g, now); });
+        /* In-progress games are fetched first, so the game most likely to publish
+         * a new review gets the earliest available connection slot. */
+        due.sort(function (a, b) {
+          function rank(g) {
+            var st = (g.status && g.status.abstractGameState) || '';
+            return st === 'Live' ? 0 : st === 'Final' ? 1 : 2;
+          }
+          return rank(a) - rank(b);
+        });
         state.scanError = null;
         if (!due.length) {
           updateChrome();
@@ -1163,7 +1152,6 @@
   var CAPTURE_KIND_LABEL = {
     pending: '📝 Ruling pending',
     scoring_change: '✏️ Scoring change',
-    review_outcome: '🚨 Review outcome',
   };
 
   function renderCaptureLog() {
@@ -1180,9 +1168,8 @@
       var c = CaptureLog.counts();
       head.textContent = records.length
         ? c.total + ' record' + (c.total === 1 ? '' : 's') + ' · ' + c.pending + ' ruling pending · ' +
-          c.scoring_change + ' scoring change' + (c.scoring_change === 1 ? '' : 's') + ' · ' +
-          c.review_outcome + ' resolved review' + (c.review_outcome === 1 ? '' : 's') +
-          ' · saved in this browser, survives a refresh'
+          c.scoring_change + ' scoring change' + (c.scoring_change === 1 ? '' : 's') +
+          ' · kept in this browser, survives a refresh'
         : 'No captured rulings yet for this date.';
     }
     if (!records.length) {
