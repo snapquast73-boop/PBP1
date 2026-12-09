@@ -1,6 +1,14 @@
 # COORDINATION.md — shared task board
 
 Repo: `snapquast73-boop/PBP1` · Site: **https://snapquast73-boop.github.io/PBP1/**
+
+## Current task claim — session `d5151f4b` (`arena/d5151f4b-pbp1`)
+
+| Task | Status | Session | File scope |
+|---|---|---|---|
+| Stabilize Replay Feed ordering by official event time; show event time rather than retrieval time; remove unhelpful missing-before-score tracker note; add regression coverage | **in progress** | `d5151f4b` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `tools/smoke-test.mjs`, `tests/jsdom-render-test.mjs`, `COORDINATION.md` |
+
+Branch constraint: Arena pins this work to `arena/d5151f4b-pbp1`; no other branch will be created or pushed. Official source to verify timestamps: [MLB StatsAPI game 823088 play-by-play](https://statsapi.mlb.com/api/v1/game/823088/playByPlay), whose `allPlays[].about.startTime/endTime` and `playEvents[].startTime/endTime` fields are being checked against the source response. Further implementation and verification details will be appended here when complete.
 Integration session: **`arena/1ca015c3-pbp1`** (session id `1ca015c3`), branched from `main` @ `4ddfff9`.
 
 > **Purpose.** `PBP1` is a working copy of the best-running reference site
