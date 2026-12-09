@@ -1747,3 +1747,24 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 - **Upcoming game days:** the site is 100% static and fetches live data client-side from the keyless, CORS-enabled MLB StatsAPI, so it renders any future date's scoreboard / replay feed directly from the browser — no backend or API key required. `server.mjs` is an optional shared feed-log/SSE backend the client uses only as a fallback (absent on static Pages).
 - **Flagged irregularities:** none new. `flagged.html` intentionally retains LIVPBP provenance citations (P3 decision) — external links to the source site, not functional breaks. Live MLB API parity was confirmed by the upstream session via page-fetch; this sandbox's outbound is limited to GitHub/npm/pypi, so it cannot reach `statsapi.mlb.com` directly (the site itself calls the API from the browser).
 - **Published via PR #7** from `arena/8e7e829e-pbp1`; Pages remains `built` (verified via Pages API after merge).
+
+---
+
+# Session `arena/aa261600-pbp1` — MLB Live PBP alert/feed improvements (2026-12-09)
+
+- **Session ID:** `aa261600` · **Branch (fixed by Arena):** `arena/aa261600-pbp1`, branched from `main` @ `31d9efc71a6c41906b1b94c5c6fcca53a3f16913`. Arena forbids other branches, so the brief's `session-<id>/<task>` rule is followed via this board claim + a PR to `main` (same F-001 deviation as every prior session).
+- **Arrival state:** site already live at https://snapquast73-boop.github.io/PBP1/ ; copy + verification + Pages deploy already done by earlier sessions (C-1…C-10). This session implements the "MLB Live PBP Alert Updates" notes.
+
+## Task board (claimed 2026-12-09)
+
+| Task ID | Task | Status | Owning session | File scope | Official source |
+|---|---|---|---|---|---|
+| AA26-1 | Remove technical bloat from event trackers: stop emitting the "Before-review score was not observed …" irregularity into the live feed (the score tracker already shows "— (not observed before ruling)") | in progress | `arena/aa261600-pbp1` | `assets/js/reviews-feed.js` | observed behaviour of the deployed feed; MLB `feed/live` review fields |
+| AA26-2 | Capture the real event timestamp (not retrieval time) and sort the replay feed by it, newest on top, stable (fixes events "jumping around") | in progress | `arena/aa261600-pbp1` | `assets/js/reviews-feed.js`, `assets/js/reviews.js` | MLB StatsAPI `play.about.startTime` / `playEvents[].startTime` ([feed/live](https://statsapi.mlb.com/api/v1.1/game/824638/feed/live)) |
+| AA26-3 | Latency: collapse per-game `playByPlay` + `gameFeed` into a single `feed/live` request (canonical, freshest live feed) | in progress | `arena/aa261600-pbp1` | `assets/js/reviews-feed.js` | [MLB feed/live](https://statsapi.mlb.com/api/v1.1/game/{gamePk}/feed/live) |
+| AA26-4 | Pleasant ~3s raindrop alert chime, toggleable, with a clear preview/test when toggled on | in progress | `arena/aa261600-pbp1` | `assets/js/reviews-feed.js`, `reviews.html` | uploaded `reviews.html` button title (gentle raindrop chime) |
+| AA26-5 | Capture official live game state before/after each event (score, count, outs, batter, pitcher), timestamped to the second | in progress | `arena/aa261600-pbp1` | `assets/js/reviews.js`, `assets/js/reviews-feed.js` | MLB `feed/live` play `count`/`about`/`matchup` |
+| AA26-6 | Separate, persistent "Official Scoring Log" section for pending rulings + scoring changes (survives refresh, independent of the alert feed) | in progress | `arena/aa261600-pbp1` | `assets/js/reviews-feed.js`, `reviews.html` | MLB `eventTypes` `os_ruling_pending_*` + scoring-diff detection already in `reviews.js` |
+| AA26-7 | Run full suites, open PR → `main`, merge, confirm Pages deploy, record here | pending | `arena/aa261600-pbp1` | repo root | [GitHub Pages API](https://api.github.com/repos/snapquast73-boop/PBP1/pages) |
+
+Scopes are non-overlapping with prior sessions (all of whose tasks are `done` on `main`). No other session holds an open claim on these files at claim time.
