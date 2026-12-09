@@ -32,12 +32,17 @@
   var STATUS_SWEEP_MS = 125;
   var FETCH_CONCURRENCY = 6;
   var FINAL_GRACE_MS = 30 * 60 * 1000;
-  /* The chime is ~3 s long and is pleasant rather than startling, so the
-   * cooldown only needs to stop a single burst of new rows from stacking.
-   * A per-event on/off test button lives in the header (Sound On doubles as
-   * the test: switching it on plays the chime once). */
-  var SOUND_COOLDOWN_MS = 1500;
+  /* Official challenge counters change only when a challenge is used — which
+   * the 125 ms status sweep detects and force-fetches. Between those flips the
+   * per-cycle counters request is throttled so each 250 ms cycle spends its
+   * budget on play-by-play, the payload the alerts depend on. */
+  var COUNTERS_MIN_MS = 3000;
+  /* The raindrop graph runs ~3 s end to end (its master-envelope length). */
   var CHIME_MS = 3000;
+  /* Alert chimes queue instead of cooldown-dropping: every qualifying event
+   * sounds, spaced so the ~3 s raindrop tail of one never masks the next. */
+  var CHIME_GAP_MS = 3200;
+  var CHIME_QUEUE_MAX = 10;
 
   var PLAYBYPLAY_FIELDS = 'allPlays,about,atBatIndex,hasReview,isComplete,inning,halfInning,isTopInning,isScoringPlay,startTime,endTime,' +
     'result,eventType,description,isOut,rbi,awayScore,homeScore,count,balls,strikes,outs,matchup,batter,id,fullName,pitcher,' +
@@ -45,6 +50,13 @@
     'isScoringEvent,playIndex,movement,index,isPitch,pitchNumber,type,startTime,endTime,hasOutcome';
 
   var COUNTERS_FIELDS = 'gameData,review,absChallenges,hasChallenges,away,home,used,remaining,usedSuccessful,usedFailed';
+
+  /* Lean slate projection for the 250 ms scan cycle: status + teams + gameDate
+   * plus the `review` hydrate (official challenge counters). Verified against
+   * GET /api/v1/schedule?...&hydrate=review&fields=… (see flagged.html §18). */
+  var SCAN_SCHEDULE_FIELDS = 'dates,date,games,gamePk,gameDate,officialDate,season,' +
+    'status,abstractGameState,codedGameState,detailedState,statusCode,reason,startTimeTBD,abstractGameCode,' +
+    'teams,away,home,team,id,name,abbreviation,review,hasChallenges,used,remaining';
 
   var FILTERS = [
     { id: 'all', label: 'All' },
@@ -74,6 +86,7 @@
     finalSeen: Object.create(null),
     nextDue: Object.create(null),
     statusByPk: Object.create(null),
+    lastCountersAt: Object.create(null),
     scanning: false,
     scanError: null,
     soundOn: false,
@@ -288,34 +301,26 @@
     return false;
   }
 
-  function fetchGame(game) {
-    var prevCount = state.absFetchedRevCount[game.gamePk];
+  function fetchGame(game, forceCounters) {
     var status = (game.status && game.status.abstractGameState) || '';
     var pbpPromise = MLB.playByPlay(game.gamePk, { fields: PLAYBYPLAY_FIELDS, retries: 0 });
-    var countersPromise = null;
-    var counterRequestSeq = null;
-    if ((prevCount === undefined || status === 'Live') && !state.counterPending[game.gamePk]) {
-      state.counterRequestSeq[game.gamePk] = (state.counterRequestSeq[game.gamePk] || 0) + 1;
-      counterRequestSeq = state.counterRequestSeq[game.gamePk];
-      state.counterPending[game.gamePk] = true;
-      /* Counters are useful enrichment, but must not delay ingestion/alerts
-       * from the primary play-by-play response or stack up if their endpoint
-       * is slower than the play-by-play feed. */
-      countersPromise = MLB.gameFeed(game.gamePk, { fields: COUNTERS_FIELDS, retries: 0 })
-        .catch(function () { return null; })
-        .then(function (payload) {
-          if (state.counterRequestSeq[game.gamePk] === counterRequestSeq) {
-            state.counterPending[game.gamePk] = false;
-          }
-          return payload;
-        });
-    }
-    return pbpPromise
-      .then(function (payload) {
-        return { game: game, payload: payload, countersPromise: countersPromise, counterRequestSeq: counterRequestSeq };
+    /* Counters are fetched on the first observation (never requested before),
+     * when the status sweep flags a review flip (forceCounters), and at most
+     * every COUNTERS_MIN_MS per game — never on every 250 ms cycle. The
+     * stamp is written when the request is issued so a failed payload cannot
+     * re-open the throttle. */
+    var age = Date.now() - (state.lastCountersAt[game.gamePk] || 0);
+    var countersDue = forceCounters === true || age >= COUNTERS_MIN_MS;
+    var countersPromise = countersDue
+      ? MLB.gameFeed(game.gamePk, { fields: COUNTERS_FIELDS, retries: 0 }).catch(function () { return null; })
+      : Promise.resolve(null);
+    if (countersDue) state.lastCountersAt[game.gamePk] = Date.now();
+    return Promise.all([pbpPromise, countersPromise])
+      .then(function (parts) {
+        return { game: game, payload: parts[0], countersPayload: parts[1] };
       })
       .catch(function (err) {
-        return { game: game, payload: null, countersPromise: null, error: err };
+        return { game: game, payload: null, countersPayload: null, error: err };
       });
   }
 
@@ -370,6 +375,25 @@
     persist(expectedSeq, expectedDate);
     renderIfChanged();
     updateChrome();
+  }
+
+  /* Official game-state snapshot for an alert entry: score, count, outs,
+   * batter, pitcher and inning, stamped with the official event time (to the
+   * second) plus the internal observation time. Captured only while the event
+   * is observed live — a page opened after the fact records nothing here,
+   * never an inferred state. */
+  function gameStateSnapshot(fields) {
+    fields = fields || {};
+    return {
+      score: fields.score || null,
+      count: fields.count || null,
+      outs: typeof fields.outs === 'number' ? fields.outs : null,
+      batter: (fields.batter && fields.batter.name) || fields.batter || '',
+      pitcher: (fields.pitcher && fields.pitcher.name) || fields.pitcher || '',
+      inningLabel: fields.inningLabel || '',
+      eventTime: fields.eventTime || null,
+      observedAt: Date.now(),
+    };
   }
 
   function ingestGame(result, expectedSeq, expectedDate) {
@@ -442,17 +466,25 @@
        * existing object, so flags like `warned` live there. */
       entry = state.entries.find(function (e) { return e.id === entry.id; }) || entry;
 
-      /* Chime policy (uploaded reviews.html button title): a gentle raindrop
-       * chime for new challenges / reviews / boundary calls, official-scorer
-       * pending rulings and official scoring changes — not routine ABS
-       * challenges — plus a chime whenever an active review could remove a run
-       * already on the scoreboard. */
+      /* Chime policy (uploaded reviews.html button title + the owner's
+       * 2026-12-09 instruction): EVERY row new to this page alerts — challenges,
+       * reviews, boundary calls, official-scorer pending rulings, official
+       * scoring changes and ABS pitch challenges — plus a chime whenever an
+       * active review could remove a run already on the scoreboard. Rows
+       * restored from the log are not new (they are already in
+       * state.entries), so a refresh never replays the chime.
+       *
+       * Live before/after game-state capture: the "before" state is recorded
+       * the first poll the open review is seen; the "after" state the first
+       * poll it is seen resolved. Both keep the official event time. */
       var chimeFired = false;
-      /* EVERY row that is new to this page alerts, including ABS pitch
-       * challenges: "it should make an alert sound for all events that we want
-       * to be alerted to and that shows up in the alert feed" (2026-12-09).
-       * Rows restored from the log are not new (they are already in
-       * state.entries), so a refresh never replays the chime. */
+      if (review.inProgress && !entry.stateBefore) {
+        entry.stateBefore = gameStateSnapshot(review);
+      } else if (!review.inProgress && entry.stateBefore && !entry.stateAfter) {
+        entry.stateAfter = gameStateSnapshot(Object.assign({}, review, {
+          score: review.scoreAfter || review.score,
+        }));
+      }
       if (isNew) { chime('review'); chimeFired = true; }
       if (review.runsAtRiskCount > 0 && !entry.warned) {
         entry.warned = true;
@@ -507,6 +539,12 @@
         before: row.state || null,
         after: null,
       });
+      /* A pending row that is in the payload right now is being observed live:
+       * capture its game state once, however old the tracked entry is. */
+      var storedPending = state.entries.find(function (e) { return e.id === row.id; });
+      if (storedPending && !storedPending.stateBefore) {
+        storedPending.stateBefore = gameStateSnapshot(row);
+      }
     });
 
     /* ---- official scoring changes */
@@ -544,6 +582,20 @@
         },
       });
       if (isNewChange) chime('scoring');
+      /* The diff only fires while the change is being observed live, so the
+       * first observation of it captures the official game state once. */
+      var changeId = game.gamePk + ':' + change.atBatIndex + ':scoring-change';
+      var storedChange = state.entries.find(function (e) { return e.id === changeId; });
+      if (storedChange && !storedChange.stateBefore) {
+        storedChange.stateBefore = gameStateSnapshot({
+          score: change.scoreAfter || null,
+          outs: (change.to && typeof change.to.outs === 'number') ? change.to.outs : null,
+          batter: change.batter || '',
+          pitcher: '',
+          inningLabel: change.inningLabel || '',
+          eventTime: change.eventTime || null,
+        });
+      }
       if (state.log) {
         state.log.grace = state.log.grace || {};
         state.log.grace[game.gamePk] = Date.now();
@@ -578,11 +630,11 @@
 
     /* Counter payloads are independent, non-blocking enrichment. */
     state.absFetchedRevCount[game.gamePk] = reviews.length;
-    if (result.countersPromise) {
-      result.countersPromise.then(function (countersPayload) {
-        ingestCounters(game, result.payload, countersPayload, reviews.length,
-          expectedSeq, expectedDate, result.counterRequestSeq);
-      }).catch(function () { /* optional counter enrichment never blocks PBP alerts */ });
+    if (result.countersPayload) {
+      try {
+        ingestCounters(game, result.payload, result.countersPayload, reviews.length,
+          expectedSeq, expectedDate, null);
+      } catch (e) { /* optional counter enrichment never blocks PBP alerts */ }
     }
   }
 
@@ -594,7 +646,15 @@
     state.scanning = true;
     state.nextScanAt = Date.now() + SCAN_MS;
 
-    MLB.schedule(scanDate, { ttl: 0, retries: 0 })
+    /* Lean slate request: status + teams + gameDate + the official `review`
+     * counters hydrate — no linescore/decisions/probablePitcher payload on a
+     * 250 ms cycle (verified projection: flagged.html §18 / Q-4). */
+    MLB.schedule(scanDate, {
+      hydrate: 'review',
+      fields: SCAN_SCHEDULE_FIELDS,
+      ttl: 0,
+      retries: 0,
+    })
       .then(function (payload) {
         if (scanSeq !== state.dateSeq || scanDate !== state.date) return null;
         state.games = flattenGames(payload);
@@ -662,8 +722,10 @@
         if (prev !== nextKey) {
           state.statusByPk[g.gamePk] = nextKey;
           if (review) {
-            /* Out-of-band fetch: don't wait for the current scan to finish. */
-            fetchGame(g).then(function (result) {
+            /* Out-of-band fetch: don't wait for the current scan to finish.
+             * A status flip is exactly when the official counters move, so
+             * this fetch always includes the counters payload. */
+            fetchGame(g, true).then(function (result) {
               if (sweepSeq !== state.dateSeq || sweepDate !== state.date) return;
               ingestGame(result, sweepSeq, sweepDate);
               persist(sweepSeq, sweepDate);
@@ -679,6 +741,9 @@
   /* ------------------------------------------------------------- sound/notify */
 
   var audioCtx = null;
+  var chimeQueue = [];
+  var chimeTimer = null;
+  var lastChimePlayedAt = 0;
 
   /* ---------------------------------------------------------------- alert sound
    *
@@ -720,11 +785,9 @@
 
   var rainBus = null;
 
-  function chime(reason) {
-    if (!state.soundOn) return;
-    var now = Date.now();
-    if (now - state.lastChimeAt < SOUND_COOLDOWN_MS) return;
-    state.lastChimeAt = now;
+  /* One gentle ~3 s raindrop chime: soft sine drops with a short echo tail,
+   * low master gain — designed to stay pleasant when heard all day. */
+  function playRaindrop() {
     try {
       var Ctx = global.AudioContext || global.webkitAudioContext;
       if (!Ctx) return;
@@ -749,7 +812,6 @@
 
       lowpass.connect(master);
       master.connect(audioCtx.destination);
-
       /* Soft echo like water off a surface. */
       var echo = audioCtx.createDelay(0.6);
       echo.delayTime.value = 0.28;
@@ -782,6 +844,39 @@
       ];
       drips.forEach(function (d) { dropAt(t0 + d[0], d[1], d[2], d[3], d[4]); });
     } catch (e) { /* audio is a nicety, never a failure path */ }
+  }
+
+  function drainChimeQueue() {
+    if (chimeTimer !== null) return;
+    if (!state.soundOn || !chimeQueue.length) { chimeQueue.length = 0; return; }
+    var wait = Math.max(0, lastChimePlayedAt + CHIME_GAP_MS - Date.now());
+    chimeTimer = setTimeout(function () {
+      chimeTimer = null;
+      if (!state.soundOn) { chimeQueue.length = 0; return; }
+      if (!chimeQueue.length) return;
+      chimeQueue.shift();
+      playRaindrop();
+      lastChimePlayedAt = Date.now();
+      drainChimeQueue();
+    }, wait);
+  }
+
+  /* Every qualifying alert event queues a chime — nothing is dropped by a
+   * cooldown; overlapping events play back-to-back, spaced by CHIME_GAP_MS. */
+  function chime(reason) {
+    if (!state.soundOn) return;
+    state.lastChimeAt = Date.now();
+    if (chimeQueue.length >= CHIME_QUEUE_MAX) chimeQueue.shift();
+    chimeQueue.push(reason || 'alert');
+    drainChimeQueue();
+  }
+
+  /* 🔔 Test Sound: plays one chime immediately, independent of the toggle, so
+   * the alert path can be verified at any time. */
+  function testSound() {
+    state.lastChimeAt = Date.now();
+    playRaindrop();
+    lastChimePlayedAt = Date.now();
   }
 
   function notifyRunAtRisk(review, teams) {
@@ -960,11 +1055,19 @@
   function stateLine(state0) {
     if (!state0) return '';
     var bits = [];
-    if (typeof state0.awayScore === 'number' && typeof state0.homeScore === 'number') {
-      bits.push(state0.awayScore + '–' + state0.homeScore);
+    /* Accept both official-state shapes: the payload play state (flat
+     * awayScore/balls) and the live snapshot (nested score/count). */
+    var score = state0.score ||
+      (typeof state0.awayScore === 'number' && typeof state0.homeScore === 'number'
+        ? { away: state0.awayScore, home: state0.homeScore } : null);
+    if (score && typeof score.away === 'number' && typeof score.home === 'number') {
+      bits.push(score.away + '–' + score.home);
     }
-    if (typeof state0.balls === 'number' && typeof state0.strikes === 'number') {
-      bits.push('count ' + state0.balls + '-' + state0.strikes);
+    var count = state0.count ||
+      (typeof state0.balls === 'number' && typeof state0.strikes === 'number'
+        ? { balls: state0.balls, strikes: state0.strikes } : null);
+    if (count && typeof count.balls === 'number' && typeof count.strikes === 'number') {
+      bits.push('count ' + count.balls + '-' + count.strikes);
     }
     if (typeof state0.outs === 'number') bits.push(state0.outs + ' out' + (state0.outs === 1 ? '' : 's'));
     if (state0.batter) bits.push(state0.batter);
@@ -976,6 +1079,34 @@
   function scoreLine(label, score) {
     if (!score) return '';
     return '<dt>' + UI.esc(label) + '</dt><dd>' + UI.esc(score.away) + '–' + UI.esc(score.home) + '</dd>';
+  }
+
+  /* Live before/after game-state line: official values only, stamped with the
+   * official event time to the second. No event time → no time is shown (the
+   * internal observation time is never presented as the event's time). */
+  function stateSnapLine(label, snap) {
+    if (!snap) return '';
+    var bits = [];
+    if (snap.score && typeof snap.score.away === 'number') bits.push(snap.score.away + '–' + snap.score.home);
+    if (snap.count && typeof snap.count.balls === 'number') bits.push('count ' + snap.count.balls + '-' + snap.count.strikes);
+    if (typeof snap.outs === 'number') bits.push(snap.outs + ' out' + (snap.outs === 1 ? '' : 's'));
+    var who = snap.batter || '';
+    if (snap.pitcher) who += (who ? ' vs ' : '') + snap.pitcher;
+    if (who) bits.push(who);
+    if (snap.inningLabel) bits.push(snap.inningLabel);
+    var when = '';
+    if (snap.eventTime && isFinite(Date.parse(snap.eventTime))) {
+      when = ' — ' + new Date(snap.eventTime).toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+    }
+    return '<dt>' + UI.esc(label) + '</dt><dd>' + UI.esc(bits.join(' · ')) + UI.esc(when) + '</dd>';
+  }
+
+  function stateTrackHtml(entry) {
+    if (!entry || (!entry.stateBefore && !entry.stateAfter)) return '';
+    var html = '<dl class="score-track state-track">' +
+      stateSnapLine('Game state observed live', entry.stateBefore);
+    if (entry.stateAfter) html += stateSnapLine('Game state at resolution', entry.stateAfter);
+    return html + '</dl>';
   }
 
   function renderRow(entry) {
@@ -1086,6 +1217,7 @@
         (r.description ? '<div class="feed-sub">' + UI.esc(r.description) + '</div>' : '') +
         absLine + changeHtml + pendingHtml +
         (trackerHtml ? trackerHtml : '') +
+        stateTrackHtml(entry) +
         (counterText ? '<div class="counter-note"' + (counterSummaryTitle ? ' title="' + UI.esc(counterSummaryTitle) + '"' : '') + '>' + UI.esc(counterText) + '</div>' : '') +
         (irregularity ? '<div class="feed-irregular">⚠️ ' + UI.esc(irregularity) + '</div>' : '') +
         '<div class="feed-chips">' + chips.join('') + '</div>' +
@@ -1124,8 +1256,12 @@
       /* NB: `lastSeen` is deliberately NOT in the signature.  It moves on every
        * poll, which used to force a re-render (and a row re-sort) every 250 ms.
        * The event clock and the observed state are what actually change. */
-      return [e.id, e.eventTime || '', e.stateAfter ? stateLine(e.stateAfter) : '',
+      return [e.id, e.eventTime || '', e.eventTimeSource || '',
+        e.stateAfter ? stateLine(e.stateAfter) : '',
         e.review && e.review.outcome, e.review && e.review.inProgress,
+        e.review && e.review.description,
+        (e.stateBefore && e.stateBefore.observedAt) || '',
+        (e.stateAfter && e.stateAfter.observedAt) || '',
         e.scoreTracker && e.scoreTracker.actual ? e.scoreTracker.actual.away + '-' + e.scoreTracker.actual.home : '',
         e.scoreTracker && e.scoreTracker.before ? e.scoreTracker.before.away + '-' + e.scoreTracker.before.home : ''].join(':');
     }).join('|');
@@ -1316,6 +1452,7 @@
      * earlier date while preventing concurrent enrichment requests per game. */
     state.counterPending = Object.create(null);
     state.absFetchedRevCount = Object.create(null);
+    state.lastCountersAt = Object.create(null);
     state.lastGameDate = undefined;
     state.lookingForRecent = false;
     state.log = null;
@@ -1345,23 +1482,8 @@
       btn.textContent = state.soundOn ? '🔊 Sound On' : '🔇 Sound Off';
       btn.classList.toggle('btn-on', state.soundOn);
     }
-    /* Switching the sound ON plays the chime once: that is the "is the alert
-     * system working?" test, and it also satisfies the browsers that only allow
-     * audio after a user gesture. */
-    if (state.soundOn) { state.lastChimeAt = 0; chime('preview'); }
-  }
-
-  /* The dedicated test button works whether the sound is on or off: it plays the
-   * chime without changing the alert preference (and without the cooldown). */
-  function testSound() {
-    var wasOn = state.soundOn;
-    try {
-      state.soundOn = true;
-      state.lastChimeAt = 0;
-      chime('test');
-    } finally {
-      state.soundOn = wasOn;
-    }
+    if (state.soundOn) chime('preview');
+    else chimeQueue.length = 0;
   }
 
   function toggleNotify() {
@@ -1411,6 +1533,8 @@
     }
     var testBtn = $('sound-test-btn');
     if (testBtn) testBtn.addEventListener('click', testSound);
+    var testBtn2 = $('test-sound-btn');
+    if (testBtn2) testBtn2.addEventListener('click', testSound);
     var clearLogBtn = $('capture-clear-btn');
     if (clearLogBtn) clearLogBtn.addEventListener('click', function () {
       if (!CaptureLog) return;
