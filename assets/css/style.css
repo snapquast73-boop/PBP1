@@ -1100,3 +1100,85 @@ table.verify td.wrap { white-space: normal; min-width: 260px; }
   .spinner { animation-duration: 2s; }
   .game-card:hover { transform: none; }
 }
+
+/* ---------------------------------------------- replay feed: event time (2026-12-09) */
+/* The row time is the official event time, so it is set in the mono face and
+   reads as data, not as a "last refreshed" clock. */
+.feed-top .event-time {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #cbd5e1;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.muted { color: var(--muted); }
+.nowrap { white-space: nowrap; }
+td.wrap { white-space: normal; word-break: break-word; }
+.score-track dt { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+
+/* ------------------------------------------- replay feed: capture log section */
+.capture-log {
+  margin-top: 22px;
+  border-top: 2px solid var(--line);
+  padding-top: 14px;
+}
+.capture-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.capture-head h2 { margin: 0; font-size: 15px; }
+.capture-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 8px;
+  vertical-align: middle;
+}
+.capture-note { font-size: 12px; color: var(--muted); margin: 6px 0 10px; max-width: 92ch; }
+.capture-counts { font-size: 12px; color: var(--dim); margin-bottom: 8px; font-family: var(--mono); }
+.capture-empty { font-size: 12.5px; color: var(--muted); padding: 12px; border: 1px dashed var(--line); border-radius: 8px; }
+.capture-body { overflow-x: auto; }
+table.capture-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+table.capture-table th,
+table.capture-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+table.capture-table th {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--dim);
+  font-weight: 600;
+  background: var(--panel-2);
+  position: sticky;
+  top: 0;
+}
+table.capture-table tbody tr:hover { background: rgba(148, 163, 184, .06); }
+.capture-detail { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+
+/* ---------------------------------------------- game page: official play clock */
+.play-head .play-time {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #9fb0c4;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 6px;
+  white-space: nowrap;
+}

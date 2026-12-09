@@ -513,8 +513,20 @@
           r.reason ? 'Official reason: ' + r.reason : r.typeLabel);
       }).join('');
 
+      /* Official clock of the play, from the payload's about.startTime /
+       * endTime (verified 2026-12-09 — flagged.html §17).  Absent = not published. */
+      var startText = MLB.formatClockTime(about.startTime);
+      var endText = MLB.formatClockTime(about.endTime);
+
       html.push('<div class="' + cls + '">' +
         '<div class="play-head">' +
+          '<span class="play-time"' + (startText
+            ? ' title="Official play clock: about.startTime ' + UI.esc(about.startTime) +
+              (endText ? ' → about.endTime ' + UI.esc(about.endTime) : '') + '"'
+            : ' title="The official payload did not publish a start time for this play"') + '>' +
+            (startText ? UI.esc(startText) : '<span class="muted">time not published</span>') +
+            (endText ? '–' + UI.esc(endText) : '') +
+          '</span>' +
           '<span class="play-outcome">' + UI.esc(res.eventType || '') + '</span>' +
           '<span>' + UI.esc((play.matchup && play.matchup.batter && play.matchup.batter.fullName) || '') + '</span>' +
           '<span>' + UI.esc((play.count && (play.count.balls + '-' + play.count.strikes)) || '') +
@@ -795,7 +807,7 @@
     /* While a review is in flight, probe the lean play-by-play endpoint first
      * and pull the full feed only when the review state flips. */
     var pre = state.inReview
-      ? MLB.playByPlay(state.gamePk, { fields: 'allPlays,about,atBatIndex,hasReview,isComplete,reviewDetails,inProgress,playEvents' })
+      ? MLB.playByPlay(state.gamePk, { fields: 'allPlays,about,atBatIndex,hasReview,isComplete,reviewDetails,inProgress,playEvents,startTime,endTime' })
         .then(function (lean) {
           var plays = (lean && lean.allPlays) || [];
           var stillReview = plays.some(function (p) {
@@ -852,7 +864,10 @@
     var bits = [status.label];
     if (state.reviews.length) bits.push(state.reviews.length + ' review event(s)');
     if (state.scoringChanges.length) bits.push(state.scoringChanges.length + ' scoring change(s)');
-    bits.push('updated ' + new Date().toLocaleTimeString());
+    /* "checked at" is when THIS page last read the feed — it is not the time of
+     * any event.  Event times are shown on each play row, from the official
+     * play clock (about.startTime). */
+    bits.push('checked at ' + new Date().toLocaleTimeString());
     bits.push('source: statsapi.mlb.com/api/v1.1/game/' + state.gamePk + '/feed/live');
     return bits.join(' · ');
   }

@@ -1138,12 +1138,16 @@ console.log('\n[13] reference-parity fixes (session 6e2a58d9: G-2…G-5, G-9)');
     await rescanAnd((at) => assert(at > 0, 'new pending ruling did not chime'));
   });
 
-  await check('G-3: routine ABS pitch challenges never chime (uploaded button title)', async () => {
+  await check('G-3: a NEW ABS row in the feed chimes too (requested 2026-12-09: every feed event alerts)', async () => {
+    /* Changed 2026-12-09 on the owner's instruction: "It should make an alert
+     * sound for all events that we want to be alerted to and that shows up in
+     * the alert feed."  The earlier rule ("routine ABS never chimes") came from
+     * the old button title and is superseded. */
     const keep = st.entries.filter((e) => !(e.review && e.review.isABS));
     assert(keep.length < st.entries.length, 'expected an ABS row in fixtures');
     st.entries = keep;
     await rescanAnd((at) => {
-      assert(at === 0, 'routine ABS row must not chime, got lastChimeAt=' + at);
+      assert(at > 0, 'a new ABS row must alert, got lastChimeAt=' + at);
       assert(st.entries.some((e) => e.review && e.review.isABS), 'ABS row should still be tracked');
     });
   });
@@ -1228,6 +1232,193 @@ console.log('\n[13] reference-parity fixes (session 6e2a58d9: G-2…G-5, G-9)');
 
   dom.window.close();
 }
+
+console.log('\n[14] replay feed — official event time ordering, sound, capture log (session d3833112)');
+{
+  /* Fixture plays get official clocks from GET /api/v1/game/824474/playByPlay
+   * (captured 2026-12-09).  Values used here are the official ones only. */
+  const OFFICIAL = {
+    26: { start: '2026-08-20T18:10:00.000Z', end: '2026-08-20T18:11:00.000Z' },
+    48: { start: '2026-08-20T18:26:27.904Z', end: '2026-08-20T18:28:17.839Z' },
+    53: { start: '2026-08-20T18:37:21.357Z', end: '2026-08-20T18:38:14.506Z' },
+    70: { start: '2026-08-20T19:03:22.477Z', end: '2026-08-20T19:03:34.950Z' },
+    71: { start: '2026-08-20T19:05:42.338Z', end: '2026-08-20T19:06:05.140Z' },
+  };
+
+  function timedPbp() {
+    const pbp = JSON.parse(JSON.stringify(PBP_823109));
+    pbp.allPlays.forEach((pl) => {
+      const idx = pl.about && pl.about.atBatIndex;
+      const t = OFFICIAL[idx];
+      if (!t) return;
+      pl.about.startTime = t.start;
+      pl.about.endTime = t.end;
+    });
+    return pbp;
+  }
+
+  const pbp = timedPbp();
+  const feedFetch = (url) => {
+    const u = String(url);
+    if (/\/game\/823109\/playByPlay/.test(u)) {
+      return Promise.resolve({
+        ok: true, status: 200, headers: { get: () => null },
+        json: async () => JSON.parse(JSON.stringify(pbp)),
+      });
+    }
+    return routeFetch(u);
+  };
+
+  const captureLogSource = await (await import('node:fs/promises')).readFile(path.join(ROOT, 'assets/js/capture-log.js'), 'utf8');
+
+  const dom = await boot('reviews.html', { fetchImpl: feedFetch, beforeParse(w) { w.localStorage.clear(); } });
+  await new Promise((r) => setTimeout(r, 1200));
+  const w = dom.window;
+  const doc = w.document;
+  const st = w.ReplayFeed.state;
+
+  await check('R-1: every row carries the OFFICIAL event time, not the poll time', () => {
+    const rows = st.entries.filter((e) => e.eventTime);
+    assert(rows.length >= 4, 'expected the timed rows to carry eventTime, got ' + rows.length);
+    const na = st.entries.find((e) => e.review && e.review.code === 'NA');
+    assert(na && na.eventTime === OFFICIAL[70].start, 'NA row eventTime should be the fixture about.startTime, got ' + (na && na.eventTime));
+    assert(/about\.startTime/.test(na.eventTimeBasis), 'the basis must name the official field, got ' + na.eventTimeBasis);
+    /* This fixture's ABS review is attached to the PLAY (reviewDetails on
+     * allPlays[i]), so the honest stamp is the play clock.  The pitch-level case
+     * (reviewDetails on allPlays[i].playEvents[j] — e.g. game 824960 atBatIndex
+     * 80) is covered by the unit check below. */
+    const abs = st.entries.find((e) => e.review && e.review.isABS);
+    assert(abs && abs.eventTimeBasis === 'about.startTime',
+      'play-level ABS row should be stamped from the play clock, got ' + (abs && abs.eventTimeBasis));
+  });
+
+  await check('R-1: order is newest event first and is identical across polls', () => {
+    const first = st.entries.slice().sort(w.Reviews.compareEntries).map((e) => e.id);
+    /* Simulate 20 more polls: lastSeen moves, nothing else does. */
+    for (let i = 0; i < 20; i += 1) st.entries.forEach((e) => { e.lastSeen = Date.now() + i; });
+    w.ReplayFeed.setFilter('all');
+    const second = st.entries.slice().sort(w.Reviews.compareEntries).map((e) => e.id);
+    assert(JSON.stringify(first) === JSON.stringify(second), 'row order changed between polls:\n' + first + '\n' + second);
+    /* Newest = the pending ruling at atBatIndex 71 (latest official start). */
+    assert(second[0].indexOf('823109:71:') === 0, 'expected the latest event first, got ' + second[0]);
+    assert(second[second.length - 1].indexOf('823109:26:') === 0, 'expected the earliest event last, got ' + second[second.length - 1]);
+  });
+
+  await check('R-1: the rendered row time is the event time, and "not observed before ruling" is gone', () => {
+    w.ReplayFeed.setFilter('all');
+    const html = doc.getElementById('feed-list').innerHTML;
+    assert(!/not observed before ruling/.test(html), 'the missing-before-score note must not be rendered');
+    const timeEl = doc.querySelector('#feed-list .event-time');
+    assert(timeEl && /\d{1,2}:\d{2}:\d{2}/.test(timeEl.textContent), 'no official event time rendered: ' + (timeEl && timeEl.textContent));
+  });
+
+  await check('R-1: the capture log no longer reports a missing before-score as an irregularity', () => {
+    const notes = JSON.stringify(st.irregularities);
+    assert(!/Before-review score was not observed/.test(notes), 'irregularity still raised: ' + notes);
+  });
+
+  await check('R-4: before/after official state is captured for the event', () => {
+    const na = st.entries.find((e) => e.review && e.review.code === 'NA');
+    assert(na && na.stateBefore, 'expected a captured stateBefore on the row');
+    assert(typeof na.stateBefore.eventType === 'string', 'state must carry the official event type');
+    assert(na.stateBefore.startTime === OFFICIAL[70].start, 'state must carry the official startTime');
+  });
+
+  await check('R-3: the sound toggle plays the chime as a test (and Test sound works while muted)', () => {
+    st.soundOn = false;
+    w.ReplayFeed.toggleSound();
+    assert(st.soundOn === true, 'toggle did not turn the sound on');
+    assert(st.lastChimeAt > 0, 'turning the sound on must play the chime once (the built-in test)');
+    w.ReplayFeed.toggleSound();
+    assert(st.soundOn === false, 'toggle did not turn the sound off');
+    st.lastChimeAt = 0;
+    w.ReplayFeed.testSound();
+    assert(st.lastChimeAt > 0, 'Test sound must play even when the alert sound is off');
+    assert(st.soundOn === false, 'Test sound must not change the alert preference');
+    assert(typeof w.ReplayFeed.CHIME_MS === 'number' && w.ReplayFeed.CHIME_MS >= 2500 && w.ReplayFeed.CHIME_MS <= 3500,
+      'the chime must be about 3 seconds, got ' + w.ReplayFeed.CHIME_MS);
+  });
+
+  await check('R-4: pending rulings and scoring changes are logged in the separate capture log', () => {
+    assert(!!doc.getElementById('capture-log'), 'capture log section missing from the page');
+    const recs = w.CaptureLog.state.records;
+    assert(recs.length >= 1, 'expected at least the pending ruling in the capture log, got ' + recs.length);
+    const pending = recs.find((r) => r.kind === 'pending');
+    assert(pending && pending.eventTime === OFFICIAL[71].start,
+      'pending record must carry the official event time, got ' + (pending && pending.eventTime));
+    assert(pending.capturedAt > 0, 'capture log must also record when it was observed');
+    const table = doc.getElementById('capture-log-body');
+    assert(/Ruling pending/.test(text(table)), 'capture log table not rendered: ' + text(table).slice(0, 200));
+  });
+
+  await check('R-4: the capture log survives a refresh (own storage key, restored before the scan)', () => {
+    const raw = w.localStorage.getItem('mlbp.capturelog.2026-09-15') || w.localStorage.getItem('mlbp.capturelog.' + w.MLB.todayISO());
+    assert(!!raw, 'capture log was not persisted');
+    const parsed = JSON.parse(raw);
+    assert(parsed.v === 1 && Array.isArray(parsed.records) && parsed.records.length >= 1, 'persisted log has no records');
+    /* Re-load in a fresh module instance from the real shipped file to prove the
+     * restore path really reads the persisted log back. */
+    const probe = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'http://localhost/' });
+    probe.window.localStorage.setItem('mlbp.capturelog.2026-09-15', raw);
+    probe.window.eval(captureLogSource);
+    const restored = probe.window.CaptureLog.load('2026-09-15');
+    assert(restored.records.length === parsed.records.length, 'restore lost records: ' + restored.records.length + ' vs ' + parsed.records.length);
+    probe.window.close();
+  });
+
+  await check('R-4: alert feed and capture log are independent stores (no shared key)', () => {
+    assert(/capturelog/.test(w.CaptureLog.KEY_PREFIX), 'capture log must use its own key prefix');
+    assert(!/feedlog/.test(w.CaptureLog.KEY_PREFIX), 'capture log must not share the feed-log key prefix');
+  });
+
+  await check('R-1: a pitch-level review is stamped with the reviewed PITCH clock (official values)', () => {
+    /* Shape and values from GET /api/v1/game/824960/playByPlay
+     *   ?fields=allPlays,about,atBatIndex,playEvents,index,isPitch,startTime,reviewDetails,...
+     * (fetched 2026-12-09): atBatIndex 80 attaches the MJ review to
+     * playEvents[1], whose own startTime is the reviewed pitch's clock. */
+    const play = {
+      about: { atBatIndex: 80, halfInning: 'bottom', inning: 8,
+        startTime: '2026-08-29T04:27:30.000Z', endTime: '2026-08-29T04:29:00.000Z' },
+      result: { eventType: 'strikeout', description: 'Called out on strikes.' },
+      playEvents: [
+        { index: 0, isPitch: true, startTime: '2026-08-29T04:27:40.000Z', details: { description: 'Ball' } },
+        { index: 1, isPitch: true, startTime: '2026-08-29T04:28:15.400Z', details: { description: 'Called Strike' },
+          reviewDetails: { isOverturned: false, inProgress: false, reviewType: 'MJ', challengeTeamId: 110 } },
+        { index: 2, isPitch: true, startTime: '2026-08-29T04:28:50.000Z', details: { description: 'Swinging Strike' } },
+      ],
+    };
+    const rows = w.Reviews.extractReviews([play], { gamePk: 824960, teams: { away: { id: 133 }, home: { id: 110 } } });
+    const abs = rows.find((r) => r.code === 'MJ');
+    assert(abs, 'pitch-level MJ review not extracted');
+    assert(abs.eventTime === '2026-08-29T04:28:15.400Z', 'expected the reviewed pitch clock, got ' + abs.eventTime);
+    assert(abs.eventTimeBasis === 'playEvents[1].startTime', 'basis must name the pitch field, got ' + abs.eventTimeBasis);
+    /* The same play reviewed at PLAY level (reviewDetails on allPlays[i], like
+     * game 823088 atBatIndex 66, reviewType MC) is stamped from the play clock. */
+    const play2 = JSON.parse(JSON.stringify(play));
+    delete play2.playEvents[1].reviewDetails;
+    play2.reviewDetails = { isOverturned: false, inProgress: false, reviewType: 'MC', challengeTeamId: 140 };
+    const rows2 = w.Reviews.extractReviews([play2], { gamePk: 823088, teams: { away: { id: 136 }, home: { id: 140 } } });
+    const mc = rows2.find((r) => r.code === 'MC');
+    assert(mc && mc.eventTime === '2026-08-29T04:27:30.000Z', 'play-level review must use about.startTime, got ' + (mc && mc.eventTime));
+  });
+
+  await check('R-2: every feed poll bypasses the HTTP cache (freshest official data)', async () => {
+    const apiFile = await (await import('node:fs/promises')).readFile(path.join(ROOT, 'assets/js/api.js'), 'utf8');
+    assert(/cache: 'no-store'/.test(apiFile), 'api.js must send cache: no-store on every request');
+  });
+
+  await check('R-4: the capture log never writes into the alert feed list', () => {
+    const feedList = doc.getElementById('feed-list');
+    const before = feedList.innerHTML;
+    w.CaptureLog.capture({ key: 'test|1', kind: 'pending', gamePk: 823109, matchupLabel: 'X @ Y',
+      headline: 'test', detail: '', eventTime: null });
+    w.ReplayFeed.renderCaptureLog();
+    assert(feedList.innerHTML === before, 'the capture log must not re-render or touch #feed-list');
+  });
+
+  dom.window.close();
+}
+
 
 function __setDate(dom) {
   const picker = dom.window.document.getElementById('date-picker');

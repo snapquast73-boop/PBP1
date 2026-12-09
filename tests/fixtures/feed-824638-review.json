@@ -1,10 +1,11 @@
 {
   "_provenance": {
-    "note": "Field names, nesting and every literal value copied verbatim from official MLB StatsAPI responses captured 2026-11-20. gameData (teams, status, review and absChallenges counters) is from the verified game 824638 documents; liveData.allPlays holds two real plays copied from the game 824474 play-by-play capture (a scoring single and a manager-challenge play). The two sources are assembled into one document so a parser test can cover both shapes at once; no value was invented or altered. linescore, venue, datetime, weather, decisions, players and currentPlay objects also copied verbatim from the same official captures.",
+    "note": "Field names, nesting and every literal value copied verbatim from official MLB StatsAPI responses captured 2026-11-20. gameData (teams, status, review and absChallenges counters) is from the verified game 824638 documents; liveData.allPlays holds two real plays copied from the game 824474 play-by-play capture (a scoring single and a manager-challenge play). The two sources are assembled into one document so a parser test can cover both shapes at once; no value was invented or altered. linescore, venue, datetime, weather, decisions, players and currentPlay objects also copied verbatim from the same official captures. 2026-12-09 (session d3833112): the two plays' about.startTime/endTime, count and matchup objects were added verbatim from the same 824474 capture so the event-time ordering and before/after state can be tested against official values; no existing value was changed.",
     "captures": [
       "https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,reviewDetails,reviewType,isOverturned,inProgress,reason,challengeTeamId",
       "https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,halfInning,inning,result,awayScore,homeScore,description,eventType,isOut,runners,details,isScoringEvent,playIndex,movement,outBase,start,end",
-      "https://statsapi.mlb.com/api/v1.1/game/824638/feed/live?fields=gameData,review,absChallenges,hasChallenges,away,home,used,remaining,usedSuccessful,usedFailed"
+      "https://statsapi.mlb.com/api/v1.1/game/824638/feed/live?fields=gameData,review,absChallenges,hasChallenges,away,home,used,remaining,usedSuccessful,usedFailed",
+      "https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime,inning,halfInning,result,eventType,description,awayScore,homeScore,isOut,reviewDetails,isOverturned,inProgress,reviewType,challengeTeamId,matchup,batter,id,fullName,pitcher,count,balls,strikes,outs"
     ],
     "capturedOn": "2026-11-20"
   },
@@ -119,7 +120,9 @@
           "about": {
             "atBatIndex": 46,
             "halfInning": "bottom",
-            "inning": 6
+            "inning": 6,
+            "startTime": "2026-08-20T18:22:34.723Z",
+            "endTime": "2026-08-20T18:23:03.589Z"
           },
           "runners": [
             {
@@ -183,11 +186,28 @@
               }
             }
           ],
-          "atBatIndex": 46
+          "atBatIndex": 46,
+          "count": {
+            "balls": 1,
+            "strikes": 0,
+            "outs": 1
+          },
+          "matchup": {
+            "batter": {
+              "id": 668709,
+              "fullName": "JJ Bleday"
+            },
+            "pitcher": {
+              "id": 592773,
+              "fullName": "Ryne Stanek"
+            }
+          }
         },
         {
           "about": {
-            "atBatIndex": 65
+            "atBatIndex": 65,
+            "startTime": "2026-08-20T19:03:22.477Z",
+            "endTime": "2026-08-20T19:03:34.950Z"
           },
           "reviewDetails": {
             "isOverturned": false,
@@ -195,7 +215,22 @@
             "reviewType": "MI",
             "challengeTeamId": 113
           },
-          "atBatIndex": 65
+          "atBatIndex": 65,
+          "count": {
+            "balls": 1,
+            "strikes": 0,
+            "outs": 0
+          },
+          "matchup": {
+            "batter": {
+              "id": 663494,
+              "fullName": "Bryan Torres"
+            },
+            "pitcher": {
+              "id": 656271,
+              "fullName": "Brock Burke"
+            }
+          }
         }
       ],
       "currentPlay": {

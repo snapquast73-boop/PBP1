@@ -36,7 +36,8 @@
     </div>
     <div id="date-label" class="date-label"></div>
     <div class="feed-controls">
-      <button id="sound-toggle-btn" class="btn btn-ghost" title="Toggle alert sound — a gentle raindrop chime for new challenges/reviews/boundary calls, official-scorer pending rulings and official scoring changes (not ABS), and the same chime whenever an active review could remove a run already on the scoreboard">🔇 Sound Off</button>
+      <button id="sound-toggle-btn" class="btn btn-ghost" title="Toggle alert sound — a ~3 second raindrop chime for every new row that appears in this feed (challenges, umpire/crew-chief reviews, boundary calls, ABS pitch challenges, official-scorer pending rulings and official scoring changes), plus a chime whenever an active review could remove a run already on the scoreboard. Switching it on plays the chime once so you can hear it.">🔇 Sound Off</button>
+      <button id="sound-test-btn" class="btn btn-ghost" title="Play the alert sound once to test it — works whether the alert sound is on or off, and does not change the setting">🔔 Test sound</button>
       <button id="notify-toggle-btn" class="btn btn-ghost" title="Toggle desktop notifications for run-at-risk reviews — a popup the moment an active review could take a run off the scoreboard">⚪ Run Alerts Off</button>
       <button id="refresh-btn" class="btn">Refresh</button>
       <span class="countdown" id="countdown" title="Seconds until the next poll"></span>
@@ -58,6 +59,23 @@
     <section id="feed-list" class="feed-list" aria-live="polite"></section>
 
     <div id="status-line" class="status-line"></div>
+
+    <!-- Separate section: the official-scoring capture log.  Its own storage
+         key, its own renderer, no part of the alert feed above. -->
+    <section id="capture-log" class="capture-log" aria-labelledby="capture-log-title">
+      <div class="capture-head">
+        <h2 id="capture-log-title">📝 Official scoring capture log <span class="capture-badge">separate from alerts</span></h2>
+        <button id="capture-clear-btn" class="btn btn-ghost" title="Clear this date's capture log in this browser (the alert feed is untouched)">Clear log</button>
+      </div>
+      <p class="capture-note">
+        Official-scoring-pending rulings and official scoring changes are logged here, second-stamped with the
+        official event time from the MLB StatsAPI and kept in this browser per date, so they survive a refresh.
+        This log is written and rendered independently of the alert feed and its sound, so changes here can never
+        disrupt an alert.
+      </p>
+      <div id="capture-log-counts" class="capture-counts"></div>
+      <div id="capture-log-body" class="capture-body"></div>
+    </section>
   </main>
 
   <footer class="site-footer">
@@ -116,6 +134,7 @@
   <script src="assets/js/ui.js"></script>
   <script src="assets/js/reviews.js"></script>
   <script src="assets/js/feed-log.js"></script>
+  <script src="assets/js/capture-log.js"></script>
   <script src="assets/js/reviews-feed.js"></script>
 </body>
 </html>

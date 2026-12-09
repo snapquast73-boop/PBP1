@@ -358,6 +358,16 @@
     return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   }
 
+  /* Official event time (an ISO-8601 timestamp from the StatsAPI, e.g.
+   * play.about.startTime) rendered as a local wall clock with seconds.  Returns
+   * '' when the field is absent or unparsable — never a placeholder time. */
+  function formatClockTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
   function formatClock(ms) {
     var s = Math.max(0, Math.round(ms / 1000));
     if (s < 60) return s + 's';
@@ -415,6 +425,7 @@
     isValidISODate: isValidISODate,
     formatDateLabel: formatDateLabel,
     formatGameTime: formatGameTime,
+    formatClockTime: formatClockTime,
     formatClock: formatClock,
     avg3: avg3,
     pct: pct,

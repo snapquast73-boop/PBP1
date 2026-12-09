@@ -70,6 +70,20 @@ try {
     const res = await req('GET', p);
     ok(res.status === 200 && res.body.length > 0, `server: GET ${p} -> 200`);
   }
+  const capPost = await req('POST', '/api/capture-log', JSON.stringify({
+    v: 1, date: '2024-06-01',
+    records: [{ key: 'k1', fingerprint: 'k1|h|d', kind: 'pending', gamePk: 1, headline: 'h', detail: 'd',
+      eventTime: '2024-06-01T23:00:00.000Z', capturedAt: 1 }],
+  }));
+  ok(capPost.status === 200 && JSON.parse(capPost.body).records === 1, 'server: POST /api/capture-log');
+  const capGet = await req('GET', '/api/capture-log?date=2024-06-01');
+  ok(capGet.status === 200 && JSON.parse(capGet.body).records.length === 1, 'server: GET /api/capture-log keeps the record');
+  const capPost2 = await req('POST', '/api/capture-log', JSON.stringify({
+    v: 1, date: '2024-06-01',
+    records: [{ key: 'k1', fingerprint: 'k1|h|d', kind: 'pending', gamePk: 1, headline: 'h', detail: 'd',
+      eventTime: '2024-06-01T23:00:00.000Z', capturedAt: 1 }],
+  }));
+  ok(capPost2.status === 200 && JSON.parse(capPost2.body).records === 1, 'server: capture log merge is idempotent');
   const dotRes = await req('GET', '/.git/HEAD');
   ok(dotRes.status === 403, 'server: GET /.git/HEAD -> 403');
   const zeroMergeA = await req('POST', '/api/feed-log', JSON.stringify({
