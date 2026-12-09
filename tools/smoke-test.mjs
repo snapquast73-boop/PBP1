@@ -1363,6 +1363,25 @@ console.log('\n[14] replay feed — official event time ordering, sound, capture
     assert(!/Before-review score was not observed/.test(notes), 'irregularity still raised: ' + notes);
   });
 
+  await check('R-1: an empty All tab points at the tab holding the ABS rows', () => {
+    /* The All tab deliberately excludes ABS pitch challenges, so a date whose
+     * only tracked event is an ABS challenge must say so rather than look empty. */
+    const absEntry = st.entries.find((e) => e.review && e.review.isABS);
+    assert(!!absEntry, 'fixture should hold an ABS review');
+    const saved = st.entries;
+    st.entries = [absEntry];
+    w.ReplayFeed.setFilter('all');
+    const html = doc.getElementById('feed-list').textContent;
+    w.ReplayFeed.setFilter('abs');
+    const absHtml = doc.getElementById('feed-list').textContent;
+    st.entries = saved;
+    w.ReplayFeed.setFilter('all');
+    assert(/1 ABS pitch challenge/.test(html) && /open the matching tab/.test(html),
+      'empty All tab must name the ABS row and the tab that holds it, got: ' + html.slice(0, 200));
+    assert(/ABS Pitch Challenge|Pitch Result|Event time|Play time/.test(absHtml),
+      'the ABS tab must render the row itself, got: ' + absHtml.slice(0, 200));
+  });
+
   await check('R-4: before/after official state is captured for the event', () => {
     const na = st.entries.find((e) => e.review && e.review.code === 'NA');
     assert(na && na.stateBefore, 'expected a captured stateBefore on the row');
