@@ -1747,3 +1747,21 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 - **Upcoming game days:** the site is 100% static and fetches live data client-side from the keyless, CORS-enabled MLB StatsAPI, so it renders any future date's scoreboard / replay feed directly from the browser — no backend or API key required. `server.mjs` is an optional shared feed-log/SSE backend the client uses only as a fallback (absent on static Pages).
 - **Flagged irregularities:** none new. `flagged.html` intentionally retains LIVPBP provenance citations (P3 decision) — external links to the source site, not functional breaks. Live MLB API parity was confirmed by the upstream session via page-fetch; this sandbox's outbound is limited to GitHub/npm/pypi, so it cannot reach `statsapi.mlb.com` directly (the site itself calls the API from the browser).
 - **Published via PR #7** from `arena/8e7e829e-pbp1`; Pages remains `built` (verified via Pages API after merge).
+
+---
+
+# §5 — Session `arena/7c5e2634-pbp1` — live replay ordering, state capture, and official scoring log (2026-12-09)
+
+## Task board
+
+| Task ID | Task | Status | Owning session | File scope | Official source / verification target |
+|---|---|---|---|---|---|
+| L-1 | Replace retrieval-time replay ordering/timestamps with official event timestamps; make event rows stable under polling/race conditions; keep raw payload fields out of the user-facing tracker | **in progress** | `arena/7c5e2634-pbp1` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/css/style.css` | [MLB StatsAPI play-by-play](https://statsapi.mlb.com/api/v1/game/824638/playByPlay) |
+| L-2 | Capture official before/after live game state for review events and persist changed live states with explicit event-time vs observed-time provenance | **in progress** | `arena/7c5e2634-pbp1` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/feed-log.js`, `server.mjs` | [MLB StatsAPI feed/live](https://statsapi.mlb.com/api/v1.1/game/824638/feed/live) |
+| L-3 | Keep official-scorer pending rulings and scoring changes in a separate persistent dashboard section while retaining alert-feed alerts and source links | **in progress** | `arena/7c5e2634-pbp1` | `reviews.html`, `assets/js/reviews-feed.js`, `assets/css/style.css`, `assets/js/feed-log.js` | [MLB eventTypes registry](https://statsapi.mlb.com/api/v1/eventTypes) · [MLB scoring changes](https://www.mlb.com/official-information/scoring-changes) |
+| L-4 | Add deterministic regression fixtures/checks and line-by-line verification notes; run all shipped suites | **in progress** | `arena/7c5e2634-pbp1` | `tools/smoke-test.mjs`, `tests/jsdom-render-test.mjs`, `docs/verification-report.md`, `flagged.html`, `README.md` | Official URLs embedded in each new verification row |
+| L-5 | Final integration: re-verify combined tree, build/link check, PR to `main`, merge, and confirm Pages deployment | **unclaimed** | final integration session | shared navigation/index and GitHub | [PBP1 GitHub Pages](https://snapquast73-boop.github.io/PBP1/) |
+
+### Scope rule
+
+This session owns only the files listed above. Shared index/navigation and any file claimed by a later session remain untouched; requests for those files belong in this board. The implementation must leave unconfirmed values blank, label missing official event times as unverified, and link every published table row to an official source. The browser's local log is the persistence baseline on GitHub Pages; `server.mjs` is the optional shared-log backend.
