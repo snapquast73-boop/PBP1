@@ -1747,3 +1747,16 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 - **Upcoming game days:** the site is 100% static and fetches live data client-side from the keyless, CORS-enabled MLB StatsAPI, so it renders any future date's scoreboard / replay feed directly from the browser — no backend or API key required. `server.mjs` is an optional shared feed-log/SSE backend the client uses only as a fallback (absent on static Pages).
 - **Flagged irregularities:** none new. `flagged.html` intentionally retains LIVPBP provenance citations (P3 decision) — external links to the source site, not functional breaks. Live MLB API parity was confirmed by the upstream session via page-fetch; this sandbox's outbound is limited to GitHub/npm/pypi, so it cannot reach `statsapi.mlb.com` directly (the site itself calls the API from the browser).
 - **Published via PR #7** from `arena/8e7e829e-pbp1`; Pages remains `built` (verified via Pages API after merge).
+
+# Session `arena/bd3831e3-pbp1` — Replay Feed event-time ordering and noise reduction (2026-12-09)
+
+Arena pins this session to `arena/bd3831e3-pbp1`; the requested per-session branch and integration-branch model cannot be used here. This session will modify only the file scope below on the pinned branch.
+
+## Task board
+
+| ID | Task | Status | Session | File scope |
+|---|---|---|---|---|
+| BD-1 | Prevent Replay Feed rows from moving on every poll; preserve event-time ordering, show official event time instead of retrieval time when supplied, and reduce noisy review diagnostics | **in progress** | `bd3831e3` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `tools/smoke-test.mjs`, `COORDINATION.md` |
+| BD-2 | Regression tests and source verification for event timestamps / deterministic ordering | unclaimed | `bd3831e3` | `tools/smoke-test.mjs`, `COORDINATION.md` |
+
+Claim recorded before implementation. Source URLs to be recorded after verification.
