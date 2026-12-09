@@ -17,6 +17,7 @@ Completion record:
 - Verification: `npm test` → 64/64; `node tests/jsdom-render-test.mjs` → 49/49; `node tests/run-all.mjs` → syntax, 48 local refs, 8 bindings, and render checks pass; `node tools/restoration-check.mjs` → ALL CHECKS PASSED; `node --check` on changed JS and `git diff --check` pass.
 - No new official values were added to site tables. Live alert cadence and sound behavior were not changed; this patch fixes chronology and presentation only. Static GitHub Pages keeps the documented browser-local persistent log; shared persistence still requires the optional server.
 - Integration: [PR #13](https://github.com/snapquast73-boop/PBP1/pull/13) merged to `main` at [`3458991`](https://github.com/snapquast73-boop/PBP1/commit/3458991ffeaea8e1ff3433c2cd47b0ccf6264894). PR checks passed ([run 48194213170](https://github.com/snapquast73-boop/PBP1/actions/runs/48194213170)); post-merge site checks passed ([run 48194332510](https://github.com/snapquast73-boop/PBP1/actions/runs/48194332510)); GitHub Pages deployment passed ([run 48194330760](https://github.com/snapquast73-boop/PBP1/actions/runs/48194330760)), Pages API reports `built` for `3458991`. The deployed `reviews.html?date=2026-08-28` route responds; page-fetch rendering showed the 15-game slate but 0 tracked event rows, so that channel did not exercise live event ordering. Ordering is verified by the fixture-based regression checks; the official payload field source is linked above.
+- Integration (session `c1b951b8`, claim §5): [PR #21](https://github.com/snapquast73-boop/PBP1/pull/21) merged to `main` at [`5b8fd57`](https://github.com/snapquast73-boop/PBP1/commit/5b8fd5747e22d0edba2b3f354fac48e288caf92b) (2026-12-09T01:36:46Z) with the full change summary, official sources and flagged irregularities in the PR body. The branch was rebased onto `bcbfa82` (PRs #13–#20 preserved, nothing discarded) and force-with-lease pushed only after verifying the remote tip's sole content (this session's claim) was present in the branch. Post-merge: Site checks [run 48206303163](https://github.com/snapquast73-boop/PBP1/actions/runs/48206303163) **success**; Pages build+deployment [run 48206302526](https://github.com/snapquast73-boop/PBP1/actions/runs/48206302526) **success**; Published Pages delivery [run 48206365493](https://github.com/snapquast73-boop/PBP1/actions/runs/48206365493) **success**. Live-site verification by page fetch: `scoring.html` serves both Official Scoring tables with its “no sounds — this section never alerts” status line, and `flagged.html` serves §18 (session `d3833112`) + §19 (session `c1b951b8`).
 Integration session: **`arena/1ca015c3-pbp1`** (session id `1ca015c3`), branched from `main` @ `4ddfff9`.
 
 > **Purpose.** `PBP1` is a working copy of the best-running reference site
@@ -1897,6 +1898,12 @@ Status after the rebase onto `bcbfa82` (PRs #13–#20 from sessions `d5151f4b`, 
 `bd3831e3`, `d3833112` all preserved — nothing discarded): consolidated this section's rows to the
 merged behaviour (ABS chimes, payload-derived state model, their 11-drip audio graph driven by this
 session's queue), renumbered this session's flagged rows to **§19** (session `d3833112` owns §18),
-and re-ran every suite green (row above). PR → `main` opened, merged, and Pages deploy confirmed in
-the integration step recorded at the top of this file.
+and re-ran every suite green (row above).
+
+**Q-10 integration result:** [PR #21](https://github.com/snapquast73-boop/PBP1/pull/21) **MERGED**
+to `main` at [`5b8fd57`](https://github.com/snapquast73-boop/PBP1/commit/5b8fd5747e22d0edba2b3f354fac48e288caf92b)
+(2026-12-09T01:36:46Z). Site checks, Pages build+deployment and Published Pages delivery runs all
+**success** (48206303163 / 48206302526 / 48206365493); the deployed site was verified by page fetch —
+`serving scoring.html` (both Official Scoring tables, silent-status line) and `flagged.html` §18+§19.
+Full integration record at the top of this file.
 
