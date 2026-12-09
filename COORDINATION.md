@@ -1795,6 +1795,6 @@ Before the required pull/rebase, `origin/main` had advanced from `31d9efc` to `3
 ### Findings and limitations
 
 - Rows no longer sort or display by `lastSeen`, which is refreshed on every poll. They sort newest-first by official `eventTime`; when no official timestamp exists, they use a stable first-seen fallback and then entry id. The upstream session's committed DOM test covers the cross-game order and verifies a later `lastSeen` cannot move an older event.
-- If an event time is absent, its visible value is a dash rather than a retrieval timestamp or an inferred value. Its fallback sort key is the stable `firstSeen`; this cannot establish true cross-game chronology and is explicitly flagged C-U4.
+- If an event time is absent, the UI displays “Event time unavailable” rather than a retrieval timestamp or an inferred value. Its fallback sort key is the stable `firstSeen`; this cannot establish true cross-game chronology and is explicitly flagged C-U4.
 - Removed the raw `reviewDetails` property from normalized review rows and stopped creating the repeated missing-before-score irregularity. The actual missing score remains null/blank; values are not back-filled.
 - No claim is made that this review completed whole-repository source verification or improved MLB API network latency. It specifically verifies timestamp-field behavior and static UI ordering. The interface continues to use its existing StatsAPI polling schedule.
