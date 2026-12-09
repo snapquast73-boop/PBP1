@@ -423,14 +423,14 @@
         gamePk: game.gamePk,
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
-        eventTime: review.eventTime || null,
-        eventTimeSource: review.eventTimeSource || '',
         review: review,
         scoreTracker: scoreTracker,
-        /* Official event clock (about.startTime / playEvents[i].startTime). */
+        /* Official event clock (about.startTime / playEvents[i].startTime) — the
+         * only clock the row shows or sorts on. */
         eventTime: review.eventTime || null,
         eventEndTime: review.eventEndTime || null,
         eventTimeBasis: review.eventTimeBasis || '',
+        eventTimeSource: review.eventTimeSource || '',
         /* Observed official game state for this event. */
         stateBefore: review.stateBefore || null,
         stateAfter: review.stateAfter || null,
@@ -467,14 +467,13 @@
       var isNewPending = upsertEntry({
         id: row.id,
         kind: 'pending',
-        eventTime: row.eventTime || null,
-        eventEndTime: row.eventEndTime || null,
-        eventTimeBasis: row.eventTimeBasis || '',
         state: row.state || null,
         gamePk: game.gamePk,
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
         eventTime: row.eventTime || null,
+        eventEndTime: row.eventEndTime || null,
+        eventTimeBasis: row.eventTimeBasis || '',
         eventTimeSource: row.eventTimeSource || '',
         pending: row,
         review: {
@@ -523,12 +522,11 @@
         gamePk: game.gamePk,
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
-        eventTime: change.eventTime || null,
-        eventTimeSource: change.eventTimeSource || '',
         change: change,
         /* The change belongs to the official clock of the play it changed. */
         eventTime: change.eventTime || null,
         eventTimeBasis: change.eventTimeBasis || '',
+        eventTimeSource: change.eventTimeSource || '',
         stateBefore: change.stateBefore || null,
         stateAfter: change.stateAfter || null,
         review: {
