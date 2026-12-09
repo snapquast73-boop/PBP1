@@ -174,6 +174,11 @@
     return count;
   }
 
+  /* Exact timestamp supplied by StatsAPI for the underlying game event.
+   * Event-level timestamps are preferred when the review is attached to a
+   * playEvent (notably pitch challenges); play-level reviews use about time.
+   * Return the source string unchanged so the feed never substitutes poll or
+   * retrieval time for event time. */
   function scoreOf(play, feed) {
     var res = (play && play.result) || {};
     var away = res.awayScore;
@@ -255,6 +260,7 @@
         eventTime: ev.startTime,
         eventEndTime: ev.endTime || null,
         eventTimeBasis: 'playEvents[' + playIndex + '].startTime',
+        eventTimeSource: 'playEvents[' + playIndex + '].startTime',
       };
     }
     /* Play-level event: the official start of the play the review is recorded on.
@@ -265,15 +271,26 @@
         eventTime: about.startTime,
         eventEndTime: about.endTime || null,
         eventTimeBasis: 'about.startTime',
+        eventTimeSource: 'about.startTime',
       };
     }
     if (ev && ev.endTime) {
-      return { eventTime: ev.endTime, eventEndTime: ev.endTime, eventTimeBasis: 'playEvents[' + playIndex + '].endTime' };
+      return { eventTime: ev.endTime, eventEndTime: ev.endTime, eventTimeBasis: 'playEvents[' + playIndex + '].endTime', eventTimeSource: 'playEvents[' + playIndex + '].endTime' };
     }
     if (about.endTime) {
-      return { eventTime: about.endTime, eventEndTime: about.endTime, eventTimeBasis: 'about.endTime' };
+      return { eventTime: about.endTime, eventEndTime: about.endTime, eventTimeBasis: 'about.endTime', eventTimeSource: 'about.endTime' };
     }
-    return { eventTime: null, eventEndTime: null, eventTimeBasis: '' };
+    return { eventTime: null, eventEndTime: null, eventTimeBasis: '', eventTimeSource: '' };
+  }
+
+  /* Convenience wrappers used by the pending-ruling / scoring-change paths: same
+   * single extractor, so every row in the feed carries the same kind of clock. */
+  function eventTimeOf(play, playIndex) {
+    return eventTimestampOf(play, playIndex).eventTime;
+  }
+
+  function eventTimeSourceOf(play, playIndex) {
+    return eventTimestampOf(play, playIndex).eventTimeBasis;
   }
 
   /* Milliseconds for ordering. 0 = "official time not published", which sorts
@@ -449,6 +466,7 @@
             }
           }
         }
+        var eventTimestampIndex = info.isABS && absIndex !== null ? absIndex : playIndex;
 
 
         var stamp = eventTimestampOf(play, absIndex);
@@ -464,12 +482,14 @@
           reason: info.reason,
           isABS: info.isABS,
           isBoundary: info.isBoundary,
-          /* Official event clock (about / playEvents timestamps) — the sort key.
-           * For a pitch-level review this is the reviewed pitch's own clock; for
-           * a play-level review it is the official start of the reviewed play. */
+          /* Official event clock (about / playEvents timestamps) — the sort key
+           * and the only time shown on the row.  For a pitch-level review this is
+           * the reviewed pitch's own clock; for a play-level review it is the
+           * official start of the reviewed play. */
           eventTime: stamp.eventTime,
           eventEndTime: stamp.eventEndTime,
           eventTimeBasis: stamp.eventTimeBasis,
+          eventTimeSource: stamp.eventTimeBasis,
           /* Official state of the play as this poll publishes it (score, count,
            * outs, batter/pitcher, event type, description) — the "before" half of
            * the before/after capture. */
@@ -509,7 +529,6 @@
           absPitchNumber: absIndex === null ? null : pitchNumberOf(events, absIndex),
           absCountBefore: absIndex === null ? null : countBefore(events, absIndex),
           absCountAfter: absIndex === null ? null : countAfter(events, absIndex),
-          reviewDetails: details,
         });
       }
 
@@ -555,6 +574,8 @@
             description: playDesc,
             playDescription: playDesc,
             eventType: (play.result && play.result.eventType) || '',
+            eventTime: eventTimeOf(play, null),
+            eventTimeSource: eventTimeSourceOf(play, null),
             score: scoreOf(play, meta.feed),
             scoreAfter: scoreOf(play, meta.feed),
             possibleScore: null,
@@ -563,7 +584,6 @@
             absPitchNumber: null,
             absCountBefore: null,
             absCountAfter: null,
-            reviewDetails: null,
             irregularity: 'Play flagged hasReview but the payload has no reviewDetails block — type and outcome are unverified.',
           });
         }
@@ -590,6 +610,7 @@
       if (!isPendingRuling(play)) return;
       var about = play.about || {};
       var res = play.result || {};
+      var pendingStamp = eventTimestampOf(play, null);
       rows.push({
         id: (meta && meta.gamePk) + ':' + about.atBatIndex + ':pending',
         gamePk: meta && meta.gamePk,
@@ -600,12 +621,13 @@
         batter: (play.matchup && play.matchup.batter && play.matchup.batter.fullName) || '',
         pitcher: (play.matchup && play.matchup.pitcher && play.matchup.pitcher.fullName) || '',
         score: scoreOf(play, meta && meta.feed),
-        teams: (meta && meta.teams) || null,
         /* Official clock + full state of the un-scored at-bat, so the pending log
          * can record exactly what the payload said and when. */
-        eventTime: about.startTime || null,
-        eventEndTime: about.endTime || null,
-        eventTimeBasis: about.startTime ? 'about.startTime' : '',
+        eventTime: pendingStamp.eventTime,
+        eventEndTime: pendingStamp.eventEndTime,
+        eventTimeBasis: pendingStamp.eventTimeBasis,
+        eventTimeSource: pendingStamp.eventTimeSource,
+        teams: (meta && meta.teams) || null,
         state: playStateAt(play),
         source: 'GET /api/v1/eventTypes — os_ruling_pending_primary / os_ruling_pending_prior (' +
           (res.eventType === PENDING_RULING_TYPES[0] ? 'primary' : 'prior') + ')',
@@ -627,8 +649,13 @@
       var d = r && r.details;
       if (d && /error/.test(String(d.eventType || ''))) errors += 1;
     });
+    var clock = eventTimestampOf(play, null);
     return {
       atBatIndex: Number(about.atBatIndex),
+      eventTime: clock.eventTime,
+      eventEndTime: clock.eventEndTime,
+      eventTimeBasis: clock.eventTimeBasis,
+      eventTimeSource: clock.eventTimeSource,
       eventType: res.eventType || '',
       isOut: res.isOut === true,
       outs: typeof count.outs === 'number' ? count.outs : null,
@@ -642,9 +669,6 @@
       batter: (play.matchup && play.matchup.batter && play.matchup.batter.fullName) || '',
       /* Official play clock + full state, so a scoring change records the exact
        * before and after the payload published, time-stamped to the millisecond. */
-      eventTime: about.startTime || null,
-      eventEndTime: about.endTime || null,
-      eventTimeBasis: about.startTime ? 'about.startTime' : '',
       state: playStateAt(play),
     };
   }
@@ -690,6 +714,7 @@
           to: after,
           eventTime: after.eventTime || null,
           eventTimeBasis: after.eventTimeBasis || '',
+          eventTimeSource: after.eventTimeSource || '',
           stateBefore: before.state || null,
           stateAfter: after.state || null,
           scoreAfter: { away: after.awayScore, home: after.homeScore },
@@ -705,6 +730,7 @@
           after: after,
           eventTime: after.eventTime || null,
           eventTimeBasis: after.eventTimeBasis || '',
+          eventTimeSource: after.eventTimeSource || '',
           stateBefore: before.state || null,
           stateAfter: after.state || null,
           note: 'Payload edited without reclassification (description / RBI / score only) — flagged for review, not corrected.',

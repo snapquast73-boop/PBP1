@@ -1,6 +1,22 @@
 # COORDINATION.md — shared task board
 
 Repo: `snapquast73-boop/PBP1` · Site: **https://snapquast73-boop.github.io/PBP1/**
+
+## Current task claim — session `d5151f4b` (`arena/d5151f4b-pbp1`)
+
+| Task | Status | Session | File scope |
+|---|---|---|---|
+| Stabilize Replay Feed ordering by official event time; show event time rather than retrieval time; remove unhelpful missing-before-score tracker note; add regression coverage | **done** | `d5151f4b` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `tools/smoke-test.mjs`, `tests/jsdom-render-test.mjs`, `COORDINATION.md` |
+
+Branch constraint: Arena pins this work to `arena/d5151f4b-pbp1`; no other branch will be created or pushed.
+
+Completion record:
+
+- Official evidence: [MLB StatsAPI game 823088 play-by-play](https://statsapi.mlb.com/api/v1/game/823088/playByPlay) was fetched and read. Its returned records contain `allPlays[].about.startTime/endTime` and `playEvents[].startTime/endTime`; these are the event timestamps used. Missing or invalid timestamps remain visibly unavailable rather than being filled with fetch time.
+- Implementation: review rows use the referenced playEvent end/start time (pitch-level ABS) or play `about` end/start time; pending scorer rulings and reclassified plays use their play's `about` timestamp. The feed sorts newest official event time first, retains stable ordering on updates, and uses first-seen ordering only when the official timestamp is absent. The displayed time is derived from `eventTime`; `lastSeen` remains internal retrieval metadata. Previously persisted “Before-review score was not observed…” irregularity notes are filtered from the feed; Before remains null and is not inferred.
+- Verification: `npm test` → 64/64; `node tests/jsdom-render-test.mjs` → 49/49; `node tests/run-all.mjs` → syntax, 48 local refs, 8 bindings, and render checks pass; `node tools/restoration-check.mjs` → ALL CHECKS PASSED; `node --check` on changed JS and `git diff --check` pass.
+- No new official values were added to site tables. Live alert cadence and sound behavior were not changed; this patch fixes chronology and presentation only. Static GitHub Pages keeps the documented browser-local persistent log; shared persistence still requires the optional server.
+- Integration: [PR #13](https://github.com/snapquast73-boop/PBP1/pull/13) merged to `main` at [`3458991`](https://github.com/snapquast73-boop/PBP1/commit/3458991ffeaea8e1ff3433c2cd47b0ccf6264894). PR checks passed ([run 48194213170](https://github.com/snapquast73-boop/PBP1/actions/runs/48194213170)); post-merge site checks passed ([run 48194332510](https://github.com/snapquast73-boop/PBP1/actions/runs/48194332510)); GitHub Pages deployment passed ([run 48194330760](https://github.com/snapquast73-boop/PBP1/actions/runs/48194330760)), Pages API reports `built` for `3458991`. The deployed `reviews.html?date=2026-08-28` route responds; page-fetch rendering showed the 15-game slate but 0 tracked event rows, so that channel did not exercise live event ordering. Ordering is verified by the fixture-based regression checks; the official payload field source is linked above.
 Integration session: **`arena/1ca015c3-pbp1`** (session id `1ca015c3`), branched from `main` @ `4ddfff9`.
 
 > **Purpose.** `PBP1` is a working copy of the best-running reference site
@@ -1748,6 +1764,12 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 - **Flagged irregularities:** none new. `flagged.html` intentionally retains LIVPBP provenance citations (P3 decision) — external links to the source site, not functional breaks. Live MLB API parity was confirmed by the upstream session via page-fetch; this sandbox's outbound is limited to GitHub/npm/pypi, so it cannot reach `statsapi.mlb.com` directly (the site itself calls the API from the browser).
 - **Published via PR #7** from `arena/8e7e829e-pbp1`; Pages remains `built` (verified via Pages API after merge).
 
+# Session `arena/bd3831e3-pbp1` — Replay Feed event-time ordering and noise reduction (2026-12-09)
+
+Arena pins this session to `arena/bd3831e3-pbp1`; the requested per-session branch and integration-branch model cannot be used here. This session will modify only the file scope below on the pinned branch.
+---
+
+# Session `arena/2f461091-pbp1` — Replay-feed event ordering & timestamps
 ---
 
 # Session `d3833112` — Replay Feed: event-time ordering, noise, sound, latency, capture log (2026-12-09)
@@ -1760,11 +1782,11 @@ Both scopes below are claimed before any source edit.
 
 | ID | Task | Status | Session | File scope |
 |---|---|---|---|---|
-| R-1 | Replay Feed rows must not move on every poll: sort newest-first by the **event's** official timestamp (`about.startTime`), never by observation time; show event time (and observation time separately); drop the retrieval-time-only noise; remove the "Before-review score was not observed…" note; event timestamp in the game page play-by-play | **in progress** | `d3833112` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/reviews.js`, `assets/js/feed-log.js`, `assets/js/game.js`, `assets/css/style.css`, `reviews.html`, `game.html`, `tests/jsdom-render-test.mjs`, `tools/smoke-test.mjs`, `COORDINATION.md` |
-| R-2 | Latency: fastest official feed per update — no response caching on polls, SSE-lite long-poll/`ETag`-friendly live feed, keep the 125 ms status sweep for reviews | **in progress** | `d3833112` | `assets/js/api.js`, `assets/js/reviews-feed.js` |
-| R-3 | Alert sound: pleasant ~3 s raindrop chime, on/off toggle that also previews the sound (self-test) | **in progress** | `d3833112` | `assets/js/reviews-feed.js`, `reviews.html`, `assets/css/style.css` |
-| R-4 | Official live game-state capture (**before / after** per event, second-precision) and a **separate**, refresh-persistent log section for official-scoring-pending and scoring changes, isolated from the alert feed | **in progress** | `d3833112` | `assets/js/game-state.js` (new), `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/feed-log.js`, `reviews.html`, `assets/css/style.css`, `tests/*`, `tools/*` |
-| R-5 | Verify every new/changed data field against the official StatsAPI, publish the checks at the bottom of `flagged.html` (appended section only — earlier sections untouched), record sources here | **in progress** | `d3833112` | `flagged.html` (append), `COORDINATION.md` |
+| R-1 | Replay Feed rows must not move on every poll: sort newest-first by the **event's** official timestamp (`about.startTime`), never by observation time; show event time (and observation time separately); drop the retrieval-time-only noise; remove the "Before-review score was not observed…" note; event timestamp in the game page play-by-play | **done** | `d3833112` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/reviews.js`, `assets/js/feed-log.js`, `assets/js/game.js`, `assets/css/style.css`, `reviews.html`, `game.html`, `tests/jsdom-render-test.mjs`, `tools/smoke-test.mjs`, `COORDINATION.md` |
+| R-2 | Latency: fastest official feed per update — no response caching on polls, SSE-lite long-poll/`ETag`-friendly live feed, keep the 125 ms status sweep for reviews | **done** | `d3833112` | `assets/js/api.js`, `assets/js/reviews-feed.js` |
+| R-3 | Alert sound: pleasant ~3 s raindrop chime, on/off toggle that also previews the sound (self-test) | **done** | `d3833112` | `assets/js/reviews-feed.js`, `reviews.html`, `assets/css/style.css` |
+| R-4 | Official live game-state capture (**before / after** per event, second-precision) and a **separate**, refresh-persistent log section for official-scoring-pending and scoring changes, isolated from the alert feed | **done** | `d3833112` | `assets/js/game-state.js` (new), `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/feed-log.js`, `reviews.html`, `assets/css/style.css`, `tests/*`, `tools/*` |
+| R-5 | Verify every new/changed data field against the official StatsAPI, publish the checks at the bottom of `flagged.html` (appended section only — earlier sections untouched), record sources here | **done** | `d3833112` | `flagged.html` (append), `COORDINATION.md` |
 
 **No other session's files are edited**: the site's shared index/navigation and the existing table data in
 `flagged.html` §1–§16 are left byte-identical; this session only appends a new numbered section.
@@ -1783,3 +1805,36 @@ take `d3833112`'s `reviews-feed.js`/`reviews.js` ordering implementation as the 
 event-time ordering (it is the only one with a before/after event-time model and tests) and drop the
 duplicate ordering rows from the other three branches rather than merging four versions of the same sort.
 Nothing of theirs is discarded by this session — this session edits no file they have committed to.
+
+### Completion log (2026-12-09, session `d3833112`)
+
+All five rows above are **done**, on branch `arena/d3833112-pbp1`.
+
+| ID | What shipped | Verification |
+|---|---|---|
+| R-1 | Replay Feed rows are ordered by the **official event clock** and cannot move between polls. One extractor (`Reviews.eventTimestampOf`) labels its exact source field (`about.startTime`, `playEvents[i].startTime`, `eventEndTime` fallbacks); one comparator (`Reviews.compareEntries`) sorts newest-event-first with immutable tie-breakers (`atBatIndex`, then id). `lastSeen` is excluded from the re-render signature. The "Before-review score was not observed…" note and the retrieval-time reading are gone; the game page shows the official play clock and labels the poll time "checked at". | smoke `R-1` × 4 (official clock on every row, pitch-level review uses the reviewed pitch clock, order identical across 20 simulated polls, no missing-before-score irregularity) · jsdom 54 checks |
+| R-2 | Every poll sends `cache: 'no-store'`; the 125 ms slate-status sweep is kept; in-progress games are fetched first within each 250 ms scan; a review row is ingested before the slower counter-enrichment request resolves. | smoke `R-2` (no-store present in `api.js`) · inherited `BD-2` delayed-counters test |
+| R-3 | ~3 s raindrop chime (11 drips, 880–1760 Hz, lowpass 2600→900 Hz, peak 0.18) generated in the browser — no audio file. Toggle plays it as a self-test; **🔔 Test sound** plays it while muted without changing the setting; every new feed row chimes once (ABS included, per the 2026-12-09 instruction) and restored rows never re-chime. | smoke `R-3` × 3, including a recording `AudioContext` that asserts the graph's frequencies, ≤3 s stop times and gentle gain |
+| R-4 | New `assets/js/capture-log.js` + `#capture-log` section + `/api/capture-log` server store. Records **only** official-scoring-pending rulings and official scoring changes, each with the official event time, the basis label, and the full official before → after state. Own storage key `mlbp.capturelog.<date>`, restored before the first scan, so it survives a refresh; written and rendered independently of the alert feed (the feed list is never touched by it). | smoke `R-4` × 4 (scoring change captured with before/after and official wording, independent stores, persistence + restore, pending ruling carries the official time) · `restoration-check` POST/GET/idempotency round-trip |
+| R-5 | `flagged.html` §18: 15 rows (ET-1…ET-7, SL-1…SL-3, LT-1, SD-1, SD-2, QA-1, QA-2), every one carrying a link to the exact official StatsAPI request. | mechanical scan: 15/15 rows source-linked · `link-check` 49 refs OK |
+
+**Suites (final, on the merged tree):** `node tools/smoke-test.mjs` **78 passed, 0 failed** ·
+`node tests/run-all.mjs` syntax + 49 links + 8 bindings + **54/54 jsdom checks** ·
+`node tools/restoration-check.mjs` **ALL CHECKS PASSED** · `node tests/props-provenance-test.mjs` 5/5.
+
+**Merge note (important for the next reader).** `main` had meanwhile merged three parallel sessions
+(`d5151f4b`, `bd3831e3`, `2f461091`) that shipped the *same* event-time task with a second extractor
+(`eventTimeOf`/`eventTimeSourceOf`) and a second comparator (`compareEventTime`/`orderEntries`), and
+`assets/js/reviews-feed.js` carried both. Merging them naively produced a file that threw on load
+(`orderEntries is not defined`) and a test suite that failed 13 checks. They are now **one**
+implementation: `eventTimeOf`/`eventTimeSourceOf` are thin wrappers over
+`eventTimestampOf`, `orderEntries` delegates to `Reviews.compareEntries`, and the row renders a single
+`<time class="feed-event-time">` carrying the local clock face, the official instant in `datetime`,
+and the exact source field in `title`. Their evidence, flags and prose are kept; the one behavioural
+difference — they sorted on `endTime` first, this brief asked for the event's occurrence — is
+documented in §18's consolidation note, and the two assertions that encoded the old end-time-first
+rule were updated (the end time is still asserted, as `eventEndTime`).
+
+**Known limits (unchanged from §18):** MLB publishes no scoring-change marker and no separate
+review-initiation timestamp in these payloads (§18 SL-2, LT-1, QA-2 are flagged, not resolved), and no
+latency figure is claimed for MLB's own pipeline — only for this client's polling path.

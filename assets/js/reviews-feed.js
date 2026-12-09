@@ -84,6 +84,8 @@
     nextScanAt: 0,
     lastRenderSignature: '',
     counterCache: Object.create(null),
+    counterRequestSeq: Object.create(null),
+    counterPending: Object.create(null),
     absFetchedRevCount: Object.create(null),
     lastGameDate: undefined,
     lookingForRecent: false,
@@ -218,7 +220,15 @@
         })
       : [];
     state.snapshots = log.snapshots || Object.create(null);
-    state.irregularities = log.irregularities || Object.create(null);
+    state.irregularities = Object.create(null);
+    Object.keys(log.irregularities || {}).forEach(function (gamePk) {
+      var notes = Array.isArray(log.irregularities[gamePk]) ? log.irregularities[gamePk] : [];
+      /* Older logs persisted this no-longer-useful per-entry observation note.
+       * Keep it out of the tracker after refresh while retaining other flags. */
+      state.irregularities[gamePk] = notes.filter(function (note) {
+        return typeof note !== 'string' || !/^Before-review score was not observed for /.test(note);
+      });
+    });
     /* Restored rows were not observed live: pre-mark runs-at-risk rows so the
      * warning state stays visible but the chime does not fire on restore. */
     state.entries.forEach(function (e) {
@@ -282,15 +292,30 @@
     var prevCount = state.absFetchedRevCount[game.gamePk];
     var status = (game.status && game.status.abstractGameState) || '';
     var pbpPromise = MLB.playByPlay(game.gamePk, { fields: PLAYBYPLAY_FIELDS, retries: 0 });
-    var countersPromise = (prevCount === undefined || status === 'Live')
-      ? MLB.gameFeed(game.gamePk, { fields: COUNTERS_FIELDS, retries: 0 }).catch(function () { return null; })
-      : Promise.resolve(null);
-    return Promise.all([pbpPromise, countersPromise])
-      .then(function (parts) {
-        return { game: game, payload: parts[0], countersPayload: parts[1] };
+    var countersPromise = null;
+    var counterRequestSeq = null;
+    if ((prevCount === undefined || status === 'Live') && !state.counterPending[game.gamePk]) {
+      state.counterRequestSeq[game.gamePk] = (state.counterRequestSeq[game.gamePk] || 0) + 1;
+      counterRequestSeq = state.counterRequestSeq[game.gamePk];
+      state.counterPending[game.gamePk] = true;
+      /* Counters are useful enrichment, but must not delay ingestion/alerts
+       * from the primary play-by-play response or stack up if their endpoint
+       * is slower than the play-by-play feed. */
+      countersPromise = MLB.gameFeed(game.gamePk, { fields: COUNTERS_FIELDS, retries: 0 })
+        .catch(function () { return null; })
+        .then(function (payload) {
+          if (state.counterRequestSeq[game.gamePk] === counterRequestSeq) {
+            state.counterPending[game.gamePk] = false;
+          }
+          return payload;
+        });
+    }
+    return pbpPromise
+      .then(function (payload) {
+        return { game: game, payload: payload, countersPromise: countersPromise, counterRequestSeq: counterRequestSeq };
       })
       .catch(function (err) {
-        return { game: game, payload: null, countersPayload: null, error: err };
+        return { game: game, payload: null, countersPromise: null, error: err };
       });
   }
 
@@ -313,6 +338,38 @@
       }
       next();
     });
+  }
+
+  function ingestCounters(game, pbpPayload, countersPayload, reviewCount, expectedSeq, expectedDate, requestSeq) {
+    if (expectedSeq !== undefined && expectedSeq !== state.dateSeq) return;
+    if (expectedDate !== undefined && expectedDate !== state.date) return;
+    if (requestSeq !== null && state.counterRequestSeq[game.gamePk] !== requestSeq) return;
+    state.counterCache = state.counterCache || Object.create(null);
+    var prevCached = state.counterCache[game.gamePk] || null;
+    var gdCounters = (countersPayload && countersPayload.gameData) || null;
+    var rawMgr = (gdCounters && gdCounters.review) || (pbpPayload && pbpPayload.review) || (game.review || null);
+    var rawAbs = (gdCounters && gdCounters.absChallenges) || (pbpPayload && pbpPayload.absChallenges) || null;
+    var teams = teamsOf(game);
+    var reviewCounters = Reviews.managerCounters(rawMgr) || (prevCached && prevCached.manager) || null;
+    var absCounters = Reviews.absCounters(rawAbs) || (prevCached && prevCached.abs) || null;
+    state.absFetchedRevCount[game.gamePk] = reviewCount;
+    var regression = Reviews.counterRegression(prevCached, {
+      manager: reviewCounters, abs: absCounters,
+    });
+    if (regression) {
+      regression.forEach(function (note) {
+        noteIrregularity(game.gamePk, 'Official counter ' + note + ' — flagged, not corrected.');
+      });
+    }
+    state.counterCache[game.gamePk] = {
+      manager: reviewCounters,
+      abs: absCounters,
+      awayAbbr: UI.abbr(teams.away),
+      homeAbbr: UI.abbr(teams.home),
+    };
+    persist(expectedSeq, expectedDate);
+    renderIfChanged();
+    updateChrome();
   }
 
   function ingestGame(result, expectedSeq, expectedDate) {
@@ -366,6 +423,8 @@
         gamePk: game.gamePk,
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
+        eventTime: review.eventTime || null,
+        eventTimeSource: review.eventTimeSource || '',
         review: review,
         scoreTracker: scoreTracker,
         /* Official event clock (about.startTime / playEvents[i].startTime). */
@@ -415,6 +474,8 @@
         gamePk: game.gamePk,
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
+        eventTime: row.eventTime || null,
+        eventTimeSource: row.eventTimeSource || '',
         pending: row,
         review: {
           typeLabel: 'Official Scorer Ruling Pending',
@@ -462,6 +523,8 @@
         gamePk: game.gamePk,
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
+        eventTime: change.eventTime || null,
+        eventTimeSource: change.eventTimeSource || '',
         change: change,
         /* The change belongs to the official clock of the play it changed. */
         eventTime: change.eventTime || null,
@@ -515,30 +578,14 @@
         ') disappeared from the payload after being observed — flagged, not corrected.');
     });
 
-    /* ---- counter regressions & official MGR / ABS counters */
-    state.counterCache = state.counterCache || Object.create(null);
-    var prevCached = state.counterCache[game.gamePk] || null;
-    var gdCounters = (result.countersPayload && result.countersPayload.gameData) || null;
-    var rawMgr = (gdCounters && gdCounters.review) || result.payload.review || (game.review || null);
-    var rawAbs = (gdCounters && gdCounters.absChallenges) || result.payload.absChallenges || null;
-    var reviewCounters = Reviews.managerCounters(rawMgr) || (prevCached && prevCached.manager) || null;
-    var absCounters = Reviews.absCounters(rawAbs) || (prevCached && prevCached.abs) || null;
+    /* Counter payloads are independent, non-blocking enrichment. */
     state.absFetchedRevCount[game.gamePk] = reviews.length;
-
-    var regression = Reviews.counterRegression(prevCached, {
-      manager: reviewCounters, abs: absCounters,
-    });
-    if (regression) {
-      regression.forEach(function (note) {
-        noteIrregularity(game.gamePk, 'Official counter ' + note + ' — flagged, not corrected.');
-      });
+    if (result.countersPromise) {
+      result.countersPromise.then(function (countersPayload) {
+        ingestCounters(game, result.payload, countersPayload, reviews.length,
+          expectedSeq, expectedDate, result.counterRequestSeq);
+      }).catch(function () { /* optional counter enrichment never blocks PBP alerts */ });
     }
-    state.counterCache[game.gamePk] = {
-      manager: reviewCounters,
-      abs: absCounters,
-      awayAbbr: UI.abbr(teams.away),
-      homeAbbr: UI.abbr(teams.home),
-    };
   }
 
   function scan() {
@@ -777,13 +824,19 @@
     return true;
   }
 
-  /* Newest event first — ordered by the OFFICIAL event clock, never by when the
-   * browser happened to poll.  Ties fall back to immutable keys, so two polls of
-   * unchanged data render byte-identical order (the rows cannot jump). */
+  /* Newest event first — ordered by the OFFICIAL event clock (Reviews.compareEntries
+   * in reviews.js), never by when the browser happened to poll.  Tie-breakers are
+   * immutable, so two polls of unchanged data render byte-identical order and the
+   * rows cannot jump. */
   function visibleEntries() {
     return state.entries
       .filter(function (e) { return entryMatches(e, state.filter); })
       .sort(Reviews.compareEntries);
+  }
+
+  /* Exposed for tests: order any list of rows exactly as the feed does. */
+  function orderEntries(entries) {
+    return (entries || []).slice().sort(Reviews.compareEntries);
   }
 
   function statsFor() {
@@ -882,15 +935,26 @@
     return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
 
+  /* One <time> element carries the whole statement: the local clock face, the
+   * machine-readable official instant in `datetime`, and the exact official field
+   * the instant came from in `title`.  A missing official time says so; no
+   * retrieval time is ever substituted. */
   function eventTimeCell(entry) {
-    var text = eventTimeText(entry.eventTime || entry.eventEndTime);
+    var iso = entry.eventTime || entry.eventEndTime || '';
+    var text = eventTimeText(iso);
     if (!text) {
-      return '<span class="event-time" title="The official payload published no start time for this play">' +
+      return '<span class="feed-event-time event-time is-unavailable" ' +
+        'title="The official payload published no start time for this event; the poll time is not substituted">' +
         'time not published</span>';
     }
-    return '<span class="event-time" title="Official event time from the MLB StatsAPI ' +
-      UI.esc(entry.eventTimeBasis || 'about.startTime') + ' (shown in your local time zone)">' +
-      UI.esc(text) + '</span>';
+    var basis = entry.eventTimeBasis || entry.eventTimeSource || 'about.startTime';
+    var label = /^about\./.test(basis) ? 'Play time' : 'Event time';
+    var utc = iso.slice(0, 19).replace('T', ' ') + ' UTC';
+    return '<time class="feed-event-time event-time" data-event-time="' + UI.esc(iso) + '"' +
+      ' datetime="' + UI.esc(iso) + '"' +
+      ' title="Official MLB StatsAPI ' + UI.esc(basis) + ' · ' + UI.esc(utc) +
+      ' (shown here in your local time zone)">' +
+      UI.esc(label) + ' ' + UI.esc(text) + '</time>';
   }
 
   /* Full official game state for a captured row.  Only fields the payload
@@ -1008,7 +1072,7 @@
       return false;
     });
 
-    return '<div class="' + cls + '">' +
+    return '<div class="' + cls + '" data-entry-id="' + UI.esc(entry.id || '') + '">' +
       '<div class="feed-avatar">' + avatar + '</div>' +
       '<div class="feed-body">' +
         '<div class="feed-top">' +
@@ -1231,6 +1295,9 @@
     state.nextDue = Object.create(null);
     state.statusByPk = Object.create(null);
     state.counterCache = Object.create(null);
+    /* Keep request ids monotonic across dates to reject late responses from an
+     * earlier date while preventing concurrent enrichment requests per game. */
+    state.counterPending = Object.create(null);
     state.absFetchedRevCount = Object.create(null);
     state.lastGameDate = undefined;
     state.lookingForRecent = false;
@@ -1382,6 +1449,7 @@
     toggleNotify: toggleNotify,
     renderCaptureLog: renderCaptureLog,
     scan: scan,
+    orderEntries: orderEntries,
     state: state,
     SCAN_MS: SCAN_MS,
     STATUS_SWEEP_MS: STATUS_SWEEP_MS,

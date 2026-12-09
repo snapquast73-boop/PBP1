@@ -237,17 +237,74 @@ console.log(`jsdom-render-test: ${LIVE ? 'LIVE official API' : 'fixtures'} mode`
 
 /* 3. Replay feed */
 {
+  /* Synthetic timestamps exercise ordering/display independently from the
+   * historic fixture, whose projection intentionally omits these fields. */
+  const reviewPlay = feed.liveData.plays.allPlays.find((p) => p.about && p.about.atBatIndex === 65);
+  if (reviewPlay) {
+    reviewPlay.about.startTime = '2026-08-28T22:08:00.000Z';
+    reviewPlay.about.endTime = '2026-08-28T22:08:09.456Z';
+  }
   const { doc, errors, close, window } = await render('reviews.html', { wait: 1600 });
   const feedText = textOf(doc.querySelector('#feed-list'));
   check('reviews: feed rendered', feedText.length > 0, feedText.slice(0, 160));
   check('reviews: reviewed play surfaced', /Hit by pitch|challenge|review/i.test(feedText), feedText.slice(0, 200));
+  const timestamped = doc.querySelector('.feed-event-time[data-event-time]');
+  check('reviews: displays the official play timestamp, not retrieval time',
+    !!timestamped && timestamped.getAttribute('datetime') === '2026-08-28T22:08:00.000Z' &&
+      /Play time \d{1,2}:\d{2}:\d{2}/.test(textOf(timestamped)) &&
+      /2026-08-28 22:08:00 UTC/.test(timestamped.title),
+    timestamped && timestamped.outerHTML);
+  check('reviews: timestamp source is identified as official play time', !!timestamped && /about\.startTime/.test(timestamped.title), timestamped && timestamped.title);
+  const timeOrdered = window.ReplayFeed.orderEntries([
+    { id: 'older-event', eventTime: '2026-08-28T21:00:00Z', lastSeen: 9000 },
+    { id: 'newer-event', eventTime: '2026-08-28T22:00:00Z', lastSeen: 1000 },
+  ]);
+  check('reviews: newest event remains first regardless of lastSeen poll time', timeOrdered[0].id === 'newer-event', timeOrdered.map((e) => e.id).join(', '));
+  const eventLevel = window.Reviews.extractReviews([{
+    about: { atBatIndex: 77, inning: 8, halfInning: 'bottom' },
+    playEvents: [{ startTime: '2026-08-28T23:00:00.000Z', endTime: '2026-08-28T23:00:03.000Z',
+      reviewDetails: { reviewType: 'MD', isOverturned: false, inProgress: false, challengeTeamId: 112 },
+      details: { description: 'Review event' } }],
+    result: { description: 'Synthetic event-level review', eventType: 'field_out' },
+  }], { gamePk: 999999, teams: { away: { id: 113, name: 'CIN' }, home: { id: 112, name: 'CHC' } }, feed: {} })[0];
+  /* Ordering and display use the event's *occurrence* clock: the reviewed pitch's
+   * startTime (playEvents.startTime), not when the pitch or the poll finished. */
+  check('reviews: event-level review uses the reviewed pitch start clock', !!eventLevel && eventLevel.eventTime === '2026-08-28T23:00:00.000Z' && eventLevel.eventTimeSource === 'playEvents[0].startTime' && eventLevel.eventEndTime === '2026-08-28T23:00:03.000Z', JSON.stringify(eventLevel));
+  check('reviews: untimed entries do not use observation time for ordering', window.ReplayFeed.orderEntries([
+    { id: 'z-untimed', lastSeen: 9000 }, { id: 'a-untimed', lastSeen: 1000 },
+  ]).map((e) => e.id).join(',') === 'a-untimed,z-untimed');
   check('reviews: tabs rendered', doc.querySelectorAll('#feed-tabs button, #feed-tabs .tab-btn, #feed-tabs a').length > 0);
   check('reviews: summary stats rendered', textOf(doc.querySelector('#feed-stats')).length > 0);
   check('reviews: sound toggle present', !!doc.querySelector('#sound-toggle-btn'));
   check('reviews: notification toggle present', !!doc.querySelector('#notify-toggle-btn'));
   check('reviews: countdown element present', !!doc.querySelector('#countdown'));
   check('reviews: live indicator present', !!doc.querySelector('#live-dot'));
-  for (const t of [...doc.querySelectorAll('#feed-tabs button, #feed-tabs .tab-btn')].slice(0, 8)) {
+  check('reviews: feed uses official event timestamps and stable event-time ordering', (() => {
+    const older = {
+      id: 'older-event', gamePk: 111, kind: 'review', matchupLabel: 'OLD @ GAME',
+      eventTime: '2026-08-28T20:00:05.000Z', firstSeen: 10, lastSeen: 900,
+      review: { typeLabel: 'Manager Challenge', inningLabel: 'Top 1', outcome: 'Stands', family: 'manager' },
+    };
+    const newer = {
+      id: 'newer-event', gamePk: 222, kind: 'review', matchupLabel: 'NEW @ GAME',
+      eventTime: '2026-08-28T20:00:35.000Z', firstSeen: 20, lastSeen: 800,
+      review: { typeLabel: 'Umpire Review', inningLabel: 'Bot 1', outcome: 'Overturned', family: 'umpire' },
+    };
+    window.ReplayFeed.state.entries = [older, newer];
+    window.ReplayFeed.state.irregularities = Object.create(null);
+    window.ReplayFeed.setFilter('all');
+    const rows = [...doc.querySelectorAll('#feed-list .feed-row:not(.flagged-row)')];
+    const firstLink = rows[0] && rows[0].querySelector('a[href^="game.html"]');
+    const time = rows[0] && rows[0].querySelector('time.event-time');
+    const initialPass = rows.length === 2 && /gamePk=222/.test(firstLink && firstLink.href || '') &&
+      time && time.getAttribute('datetime') === newer.eventTime && /2026-08-28 20:00:35 UTC/.test(time.title);
+    /* A later retrieval of the older event cannot move it above the newer one. */
+    older.lastSeen = 2000;
+    window.ReplayFeed.setFilter('all');
+    const afterPoll = doc.querySelector('#feed-list .feed-row:not(.flagged-row) a[href^="game.html"]');
+    return !!initialPass && /gamePk=222/.test(afterPoll && afterPoll.href || '');
+  })());
+  for (const t of [...doc.querySelectorAll('#feed-tabs button, #feed-tabs .tab-btn, #feed-tabs a')].slice(0, 8)) {
     t.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   }
   await new Promise((r) => setTimeout(r, 150));
@@ -257,6 +314,29 @@ console.log(`jsdom-render-test: ${LIVE ? 'LIVE official API' : 'fixtures'} mode`
     btn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     return errors.length === 0;
   })(), errors.join(' | '));
+  close();
+}
+
+/* Existing per-date browser logs may contain the old no-before-score note. */
+{
+  const { window, close } = await render('reviews.html', {
+    query: '?date=2026-08-28', wait: 450,
+    before(win) {
+      win.localStorage.setItem('mlbp.feedlog.2026-08-28', JSON.stringify({
+        v: 1, date: '2026-08-28', savedAt: 1, entries: [], order: [], snapshots: {},
+        irregularities: {
+          823088: [
+            'Before-review score was not observed for 823088:66:p:MC (page opened after the ruling).',
+            'Independent payload irregularity retained for audit.',
+          ],
+        }, grace: {}, settled: [],
+      }));
+    },
+  });
+  const notes = Object.values(window.ReplayFeed.state.irregularities).flat();
+  check('reviews: refresh suppresses obsolete missing-before-score note but preserves other audit notes',
+    !notes.some((n) => /Before-review score was not observed/.test(n)) &&
+      notes.includes('Independent payload irregularity retained for audit.'), JSON.stringify(notes));
   close();
 }
 
