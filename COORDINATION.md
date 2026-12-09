@@ -1852,3 +1852,30 @@ merge leftovers the local suites had not caught, all fixed and now guarded:
 **Known limits (unchanged from §18):** MLB publishes no scoring-change marker and no separate
 review-initiation timestamp in these payloads (§18 SL-2, LT-1, QA-2 are flagged, not resolved), and no
 latency figure is claimed for MLB's own pipeline — only for this client's polling path.
+This session claimed RFO-1 while its starting `main` was still `31d9efc`. Before its next push, `git pull --rebase origin main` advanced to `9bd6b28`, where parallel session `d5151f4b` had already merged the overlapping event-time fix (PRs [#13](https://github.com/snapquast73-boop/PBP1/pull/13) and [#14](https://github.com/snapquast73-boop/PBP1/pull/14)). Rebase conflicts occurred in `assets/js/reviews.js`, `assets/js/reviews-feed.js`, and `tools/smoke-test.mjs`. Resolution preserved that session's event-time extraction (including its ABS last-pitch resolution), event ordering, persisted-note filtering, and tests. This session's non-duplicate improvements were then layered on top: retain timestamp source-field metadata; render UTC with separate “Event time”/“Play time” labels; use a deterministic ID fallback rather than sorting untimed records by first-seen/retrieval time; suppress the unobserved-before-score placeholder in the tracker; add the exact review/scorer-update timestamp limitations to `flagged.html` §17; and add targeted regressions. The parallel implementation was not discarded or reverted. All suites were rerun on the combined tree.
+# §5 — Current claim: session `c1b951b8` (`arena/c1b951b8-pbp1`), 2026-12-09
+
+> **Branch constraint (logged per brief):** Arena pins this session to `arena/c1b951b8-pbp1`; no other
+> branch will be created or pushed. Claims below are worked only on that branch.
+
+## Task claim table (session `c1b951b8`)
+
+| ID | Task | Status | Session | File scope |
+|---|---|---|---|---|
+| Q-1 | Claim this scope on the shared board and push the claim first | **done** | `c1b951b8` | `COORDINATION.md` |
+| Q-2 | Tracker bloat: confirm the "Before-review score was not observed…" note is gone from feed rows (built on `d5151f4b`'s merged fix); prove the quoted `Official payload: reviewType …` dump string is absent from repo history; publish the evidence + guarantee that feed rows render no raw `reviewDetails` dumps on `flagged.html` §17 | **in progress** | `c1b951b8` | `flagged.html` (extend only), `COORDINATION.md` |
+| Q-3 | Alert sound: gentle ~3-second raindrop chime, queued so **every** qualifying alert event sounds (none dropped by cooldown), sound on/off toggle retained + a Test-sound control; chimes for every alert-feed event class per the README policy | **claimed** | `c1b951b8` | `assets/js/reviews-feed.js`, `reviews.html` |
+| Q-4 | Latency: audit and tighten the alert feed's per-cycle request cost (lean status sweep 125 ms, scan 250 ms, counters fetch throttled instead of every cycle), keep `cache: no-store`, document cadence with official-source links | **claimed** | `c1b951b8` | `assets/js/reviews-feed.js`, `README.md`, `docs/*` |
+| Q-5 | Live official game-state capture: before/after snapshot (score, pitch count, outs, batter, pitcher, inning) stamped with the official event time to the second, captured only when observed live — never inferred | **claimed** | `c1b951b8` | `assets/js/reviews-feed.js`, `assets/js/reviews.js` |
+| Q-6 | Separate **Official Scoring** section: new `scoring.html` + `assets/js/scoring-log.js` — pending rulings and scoring changes in clean tables, persistent through refresh via the feed log, written/read independently of the alert system (no chimes) | **claimed** | `c1b951b8` | `scoring.html` (new), `assets/js/scoring-log.js` (new), `tests/*` |
+| Q-7 | Site structure: consistent nav (Scoreboard · Replay Feed · Scoring Log · Flagged) on every page, clean landing | **claimed** | `c1b951b8` | `index.html`, `reviews.html`, `game.html`, `flagged.html` (nav only) |
+| Q-8 | Line-by-line verification of everything this session changes, with an official source link per asserted value; irregularities flagged, unverified values left blank | **claimed** | `c1b951b8` | `flagged.html` (extend only), `docs/*` |
+| Q-9 | Regression coverage for Q-2…Q-7; every shipped suite stays green | **claimed** | `c1b951b8` | `tools/smoke-test.mjs`, `tests/*` (extend only) |
+| Q-10 | Integration: PR → `main`, merge, confirm GitHub Pages, record PR link + merge result here | **claimed** | `c1b951b8` | `COORDINATION.md` |
+
+**Parallel-session note:** session `d5151f4b` (PRs #13/#14, merged 2026-12-09) had already claimed and
+completed the event-time ordering / missing-before-score-note removal work while this session's brief
+was in flight. Q-2…Q-5 above are verified against — and build on top of — that merged work; nothing of
+theirs is re-implemented or discarded. No other open PR or unclaimed task was found at claim time
+(`gh pr list --state open` → empty).
+
