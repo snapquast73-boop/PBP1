@@ -1189,6 +1189,13 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
           <td class="wrap"><a href="https://snapquast73-boop.github.io/PBP1/COORDINATION.md" target="_blank" rel="noopener">COORDINATION.md</a> · <a href="https://github.com/snapquast73-boop/PBP1/pulls?q=is%3Apr" target="_blank" rel="noopener">PBP1 pull requests</a>. Parallel-session collision, logged per the brief. Files that differed between branches were reviewed one by one; the runtime app was identical in all of them. Unique contributions were kept (generic 404 root resolution, historical labelling of inherited evidence, this section, the copy notes) and none of the others' work was discarded — see the merge record in <a href="COORDINATION.md">COORDINATION.md</a>.</td>
           <td class="status-flag">Flagged for review</td>
         </tr>
+        <tr>
+          <td>C-U4</td>
+          <td class="wrap">Whether every live play and every official-scoring revision includes a source timestamp precise enough to timestamp the alert itself.</td>
+          <td class="wrap"><em>blank — no timestamp is inferred when the official payload does not provide one</em></td>
+          <td class="wrap">The official <a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay" target="_blank" rel="noopener">MLB StatsAPI playByPlay response for game 823088</a> was checked: its sampled play and play-event records include <code>startTime</code>/<code>endTime</code>. That sample does not establish coverage for every event or provide a separate scorer-change publication timestamp. Rows with no official time keep a blank marker and use first-observation time only as a stable sort fallback; shown event-time values are sourced from StatsAPI and formatted to the second. Availability of an exact official-scorer-change timestamp remains unverified.</td>
+          <td class="status-unverified">Unverified — coverage varies by payload</td>
+        </tr>
       </tbody>
     </table>
 

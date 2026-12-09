@@ -193,20 +193,6 @@
     return '';
   }
 
-  function eventTimeSourceOf(play, eventIndex) {
-    var about = (play && play.about) || {};
-    var event = eventIndex !== null && eventIndex !== undefined
-      ? ((play && play.playEvents) || [])[eventIndex]
-      : null;
-    var candidates = event
-      ? [[event.endTime, 'playEvents.endTime'], [event.startTime, 'playEvents.startTime'], [about.endTime, 'about.endTime'], [about.startTime, 'about.startTime']]
-      : [[about.endTime, 'about.endTime'], [about.startTime, 'about.startTime']];
-    for (var i = 0; i < candidates.length; i += 1) {
-      if (typeof candidates[i][0] === 'string' && candidates[i][0] && isFinite(Date.parse(candidates[i][0]))) return candidates[i][1];
-    }
-    return '';
-  }
-
   function eventTimeOf(play, eventIndex) {
     var about = (play && play.about) || {};
     var event = eventIndex !== null && eventIndex !== undefined
@@ -419,7 +405,6 @@
           absPitchNumber: absIndex === null ? null : pitchNumberOf(events, absIndex),
           absCountBefore: absIndex === null ? null : countBefore(events, absIndex),
           absCountAfter: absIndex === null ? null : countAfter(events, absIndex),
-          reviewDetails: details,
         });
       }
 
@@ -475,7 +460,6 @@
             absPitchNumber: null,
             absCountBefore: null,
             absCountAfter: null,
-            reviewDetails: null,
             irregularity: 'Play flagged hasReview but the payload has no reviewDetails block — type and outcome are unverified.',
           });
         }
