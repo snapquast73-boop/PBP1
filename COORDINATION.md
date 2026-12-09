@@ -1763,3 +1763,15 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 - **Upcoming game days:** the site is 100% static and fetches live data client-side from the keyless, CORS-enabled MLB StatsAPI, so it renders any future date's scoreboard / replay feed directly from the browser — no backend or API key required. `server.mjs` is an optional shared feed-log/SSE backend the client uses only as a fallback (absent on static Pages).
 - **Flagged irregularities:** none new. `flagged.html` intentionally retains LIVPBP provenance citations (P3 decision) — external links to the source site, not functional breaks. Live MLB API parity was confirmed by the upstream session via page-fetch; this sandbox's outbound is limited to GitHub/npm/pypi, so it cannot reach `statsapi.mlb.com` directly (the site itself calls the API from the browser).
 - **Published via PR #7** from `arena/8e7e829e-pbp1`; Pages remains `built` (verified via Pages API after merge).
+
+---
+
+# Session `arena/2f461091-pbp1` — Replay-feed event ordering & timestamps
+
+## Task board
+
+| ID | Task | Status | Session | File scope |
+|---|---|---|---|---|
+| RFO-1 | Stop replay rows reordering on each poll; preserve and order by event occurrence timestamp where the official payload supplies one; distinguish event time from observation time; add regression tests and source/verification record | **in progress** | `2f461091` | `assets/js/reviews.js`, `assets/js/reviews-feed.js`, `assets/js/feed-log.js`, `tests/jsdom-render-test.mjs`, `tools/smoke-test.mjs`, `COORDINATION.md` |
+
+Scope note: Arena pins this session to `arena/2f461091-pbp1`; no other branch is created. The current repo's existing copy/integration work is complete. This task is limited to the replay timestamp/sort issue and its tests; no shared index/navigation or table data is being changed.
