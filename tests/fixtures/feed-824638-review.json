@@ -1,10 +1,11 @@
 {
   "_provenance": {
-    "note": "Field names, nesting and every literal value copied verbatim from official MLB StatsAPI responses captured 2026-11-20. gameData (teams, status, review and absChallenges counters) is from the verified game 824638 documents; liveData.allPlays holds two real plays copied from the game 824474 play-by-play capture (a scoring single and a manager-challenge play). The two sources are assembled into one document so a parser test can cover both shapes at once; no value was invented or altered. linescore, venue, datetime, weather, decisions, players and currentPlay objects also copied verbatim from the same official captures.",
+    "note": "Field names, nesting and every literal value copied verbatim from official MLB StatsAPI responses captured 2026-11-20. gameData (teams, status, review and absChallenges counters) is from the verified game 824638 documents; liveData.allPlays holds two real plays copied from the game 824474 play-by-play capture (a scoring single and a manager-challenge play). The two sources are assembled into one document so a parser test can cover both shapes at once; no value was invented or altered. linescore, venue, datetime, weather, decisions, players and currentPlay objects also copied verbatim from the same official captures. Official play timestamps about.startTime/about.endTime added verbatim from the same 824474 capture (play 46: 18:22:34.723Z-18:23:03.589Z, play 65: 19:03:22.477Z-19:03:34.950Z, re-read 2026-12-09).",
     "captures": [
       "https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,reviewDetails,reviewType,isOverturned,inProgress,reason,challengeTeamId",
       "https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,halfInning,inning,result,awayScore,homeScore,description,eventType,isOut,runners,details,isScoringEvent,playIndex,movement,outBase,start,end",
-      "https://statsapi.mlb.com/api/v1.1/game/824638/feed/live?fields=gameData,review,absChallenges,hasChallenges,away,home,used,remaining,usedSuccessful,usedFailed"
+      "https://statsapi.mlb.com/api/v1.1/game/824638/feed/live?fields=gameData,review,absChallenges,hasChallenges,away,home,used,remaining,usedSuccessful,usedFailed",
+      "https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime,isComplete,hasReview,reviewDetails,reviewType,isOverturned,inProgress,challengeTeamId,result,eventType,description"
     ],
     "capturedOn": "2026-11-20"
   },
@@ -119,7 +120,9 @@
           "about": {
             "atBatIndex": 46,
             "halfInning": "bottom",
-            "inning": 6
+            "inning": 6,
+            "startTime": "2026-08-20T18:22:34.723Z",
+            "endTime": "2026-08-20T18:23:03.589Z"
           },
           "runners": [
             {
@@ -187,7 +190,10 @@
         },
         {
           "about": {
-            "atBatIndex": 65
+            "atBatIndex": 65,
+            "startTime": "2026-08-20T19:03:22.477Z",
+            "endTime": "2026-08-20T19:03:34.950Z",
+            "hasReview": true
           },
           "reviewDetails": {
             "isOverturned": false,

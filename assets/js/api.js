@@ -257,6 +257,42 @@
     });
   }
 
+  /* Incremental live feed — only what MLB published since `startTimecode`.
+   *
+   * Verified 2026-12-09: the endpoint answers with
+   *   metaData{timeStamp,wait,gameEvents,logicalEvents} + the changed documents
+   * where `timeStamp` is the official clock of the snapshot just delivered
+   * (e.g. "20260820_194256") and `wait` is MLB's own suggested re-poll delay.
+   * The response's own metadata is the authority for the next request: pass
+   * `metaData.timeStamp` straight back in as `startTimecode`.  When no timecode
+   * is known yet the caller should take one full feed first and use its
+   * `metaData.timeStamp`, so the first incremental poll never replays the whole
+   * game.
+   *
+   * Source:
+   * https://statsapi.mlb.com/api/v1.1/game/824474/feed/live/diffPatch?startTimecode=20260820_193000
+   */
+  function liveDiff(gamePk, timecode, opts) {
+    opts = opts || {};
+    if (!timecode) return Promise.reject(ApiError('liveDiff needs a timecode', 0, ''));
+    var fields = opts.fields || ('gameData,status,abstractGameState,codedGameState,detailedState,statusCode,reason,' +
+      'liveData,plays,allPlays,currentPlay,about,atBatIndex,startTime,endTime,isComplete,hasReview,result,eventType,' +
+      'description,isOut,awayScore,homeScore,count,outs,balls,strikes,matchup,batter,pitcher,playEvents,index,' +
+      'isPitch,details,call,reviewDetails,reviewType,inProgress,isOverturned,challengeTeamId,runners,isScoringEvent,' +
+      'playIndex,movement');
+    var url = API_ROOT + '/v1.1/game/' + gamePk + '/feed/live/diffPatch?startTimecode=' +
+      encodeURIComponent(timecode) + '&fields=' + encodeURIComponent(fields);
+    return getJSON(url, { signal: opts.signal, retries: opts.retries === undefined ? 0 : opts.retries });
+  }
+
+  /* Official MLB StatsAPI `metaData.timeStamp` string -> lexical component that
+   * matches the API's own "YYYYMMDD_HHMMSS" format. */
+  function toTimecode(metaData) {
+    var stamp = metaData && metaData.timeStamp;
+    if (!stamp || !/^\d{8}_\d{6}$/.test(String(stamp))) return null;
+    return String(stamp);
+  }
+
   function playByPlay(gamePk, opts) {
     opts = opts || {};
     var url = API_ROOT + '/v1/game/' + gamePk + '/playByPlay';
@@ -358,6 +394,30 @@
     return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   }
 
+  /* Official event timestamp, shown with SECONDS and in the viewer's local
+   * zone (the payload's own ISO strings carry `Z`, so the conversion is exact
+   * — the instant is the API's, only the clock face is localised).
+   * A missing timestamp returns '' so callers can print "not published". */
+  function formatEventTime(iso, opts) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var options = { hour: 'numeric', minute: '2-digit', second: '2-digit' };
+    if (opts && opts.date) {
+      options.month = 'short';
+      options.day = 'numeric';
+    }
+    return d.toLocaleString(undefined, options);
+  }
+
+  /* Full ISO-8601 instant, for the exact wording of an official timestamp. */
+  function eventTimeIso(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toISOString();
+  }
+
   function formatClock(ms) {
     var s = Math.max(0, Math.round(ms / 1000));
     if (s < 60) return s + 's';
@@ -400,6 +460,8 @@
     scheduleRange: scheduleRange,
     slateStatus: slateStatus,
     gameFeed: gameFeed,
+    liveDiff: liveDiff,
+    toTimecode: toTimecode,
     gameStatusLean: gameStatusLean,
     playByPlay: playByPlay,
     boxscore: boxscore,
@@ -415,6 +477,8 @@
     isValidISODate: isValidISODate,
     formatDateLabel: formatDateLabel,
     formatGameTime: formatGameTime,
+    formatEventTime: formatEventTime,
+    eventTimeIso: eventTimeIso,
     formatClock: formatClock,
     avg3: avg3,
     pct: pct,

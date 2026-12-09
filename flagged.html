@@ -1192,6 +1192,171 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
       </tbody>
     </table>
 
+    <h2 id="s17-2026-12-09">17. Feed ordering, official event times, alert sound, and the separate official scoring log (session <code>152e4009</code>, 2026-12-09)</h2>
+    <p>
+      Every value below was read directly from the official MLB StatsAPI during this session; the link in
+      the last column is the exact request that shows it. Nothing in this section is inferred, and a value
+      the API does not publish is marked <em>unverified</em> rather than filled in.
+    </p>
+
+    <h3 style="margin-bottom:6px">17.1 Official fields this session added to the app</h3>
+    <table class="verify">
+      <thead>
+        <tr><th>#</th><th>Item</th><th>Value observed (verbatim)</th><th>Why it matters</th><th>Official source</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>S17-1</td>
+          <td class="wrap">Play timestamps — <code>about.startTime</code> / <code>about.endTime</code></td>
+          <td class="wrap"><code>atBatIndex 65</code> (the challenge play): <code>startTime</code> “2026-08-20T19:03:22.477Z”, <code>endTime</code> “2026-08-20T19:03:34.950Z”; <code>atBatIndex 46</code>: “2026-08-20T18:22:34.723Z” → “2026-08-20T18:23:03.589Z”</td>
+          <td class="wrap">This is the <em>official time of the event</em>, and it replaces the local poll clock the feed used to print. The app now labels each row with the field it read.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime,isComplete,hasReview,reviewDetails,reviewType,isOverturned,inProgress,challengeTeamId,result,eventType,description" target="_blank" rel="noopener">game/824474/playByPlay</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>S17-2</td>
+          <td class="wrap">Event timestamps on a pitch — <code>playEvents[i].startTime</code> / <code>endTime</code></td>
+          <td class="wrap"><code>atBatIndex 1</code>, pitch <code>index 0</code>: “2026-08-29T01:42:09.620Z” → “2026-08-29T01:42:13.360Z”</td>
+          <td class="wrap">A review attached to one pitch (ABS pitch challenge) is timed by that pitch's own official start time, to the second.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/824960/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime,playEvents,index,isPitch,startTime,endTime,reviewDetails,reviewType,inProgress,isOverturned,challengeTeamId,result,eventType" target="_blank" rel="noopener">game/824960/playByPlay</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>S17-3</td>
+          <td class="wrap">Official wording for a review code — <code>gameStatus.detailedState</code></td>
+          <td class="wrap"><code>MC</code> → “Manager challenge: Force play”; <code>MI</code> → “Manager challenge: Hit by pitch”; <code>MJ</code> → “Player challenge: Pitch Result”; <code>NJ</code> → “Umpire Challenge: Pitch Result”; <code>IH</code> → “Instant Replay”</td>
+          <td class="wrap">Answers the request that a tracker show the official wording instead of a raw code. The app prints this wording and drops the internal <code>reviewType · inProgress · isOverturned · challengeTeamId</code> blob that was cluttering rows.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/gameStatus" target="_blank" rel="noopener">GET /api/v1/gameStatus</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>S17-4</td>
+          <td class="wrap">Official live-state fields per play — score, outs, count, batter, pitcher, inning</td>
+          <td class="wrap"><code>result.awayScore</code>/<code>result.homeScore</code>, <code>count.outs</code>, <code>count.balls</code>/<code>count.strikes</code>, <code>matchup.batter.fullName</code>/<code>matchup.pitcher.fullName</code>, <code>about.inning</code>/<code>about.halfInning</code></td>
+          <td class="wrap">The “official live game state, before and after” capture. Each feeds row now carries the state captured with the event; a field the payload omits renders <em>not published</em>.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,inning,halfInning,result,eventType,awayScore,homeScore,isOut,count,balls,strikes,outs,matchup,batter,pitcher" target="_blank" rel="noopener">game/824474/playByPlay</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>S17-5</td>
+          <td class="wrap">Incremental live feed — <code>/api/v1.1/game/{gamePk}/feed/live/diffPatch?startTimecode=…</code></td>
+          <td class="wrap"><code>metaData</code>: <code>{"wait":10,"timeStamp":"20260820_194256","gameEvents":["field_out","game_finished"],…}</code>. The full feed at <code>/feed/live</code> carries the same <code>metaData{wait,timeStamp}</code>.</td>
+          <td class="wrap">Latency work. The replay feed now polls each live game incrementally, carries MLB's own <code>timeStamp</code> forward as the next <code>startTimecode</code>, and honours its <code>wait</code> hint as a floor. (The metadata shape was verified here; whether <code>diffPatch</code> returns only changed plays could <strong>not</strong> be tested — see U17-1.)</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1.1/game/824474/feed/live/diffPatch?startTimecode=20260820_193000" target="_blank" rel="noopener">feed/live/diffPatch</a> · <a href="https://statsapi.mlb.com/api/v1.1/game/824474/feed/live?fields=metaData,wait,timeStamp,gameData,status,detailedState,statusCode" target="_blank" rel="noopener">feed/live metaData</a></td>
+          <td class="status-ok">Metadata verified</td>
+        </tr>
+        <tr>
+          <td>S17-6</td>
+          <td class="wrap">Official-scorer pending codes — <code>os_ruling_pending_primary</code> / <code>os_ruling_pending_prior</code></td>
+          <td class="wrap"><code>{"plateAppearance":true,"hit":false,"code":"os_ruling_pending_primary","baseRunningEvent":false,"description":"Official Scorer Ruling Pending"}</code> and the <code>prior</code> variant with <code>"baseRunningEvent":true</code></td>
+          <td class="wrap">The separate log's “at-bat not scored yet” section is driven by these registry codes only.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/eventTypes" target="_blank" rel="noopener">GET /api/v1/eventTypes</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 style="margin-bottom:6px">17.2 Flagged for review — this session</h3>
+    <table class="verify">
+      <thead>
+        <tr><th>#</th><th>Item</th><th>Value</th><th>Why it is unverified / flagged</th><th>Source, so you can check</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>U17-1</td>
+          <td class="wrap"><code>diffPatch</code> returns only the plays that changed (the premise of the incremental poll)</td>
+          <td class="wrap"><em>blank — not asserted by the app</em></td>
+          <td class="wrap">The endpoint and its <code>metaData</code> were read, but the response size made it impossible to confirm from this sandbox whether <code>liveData.plays.allPlays</code> in a diff is partial or complete. The app therefore <strong>does not rely on it</strong>: every incremental response is merged into the plays already observed (by <code>atBatIndex</code>), and a diff that cannot be parsed, or that reports no timecode, triggers a full re-read. If a diff ever turned out to be partial, nothing is lost or mis-flagged.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1.1/game/824474/feed/live/diffPatch?startTimecode=20260820_193000" target="_blank" rel="noopener">feed/live/diffPatch</a></td>
+          <td class="status-unverified">Unverified, handled defensively</td>
+        </tr>
+        <tr>
+          <td>U17-2</td>
+          <td class="wrap">Official timestamp for an <em>official scoring change</em> itself</td>
+          <td class="wrap"><em>blank — the payload publishes none</em></td>
+          <td class="wrap">A completed play carries <code>about.startTime</code>/<code>endTime</code>, but the moment the scorer reclassified it is not in any field this session could find. The scoring log therefore shows the <b>play's official time</b> and, in a separate, labelled column, <b>the moment this browser first observed the change</b>. It never presents the observation time as the time of the change.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/824474/playByPlay" target="_blank" rel="noopener">game/824474/playByPlay</a> · <a href="https://www.mlb.com/official-information/scoring-changes" target="_blank" rel="noopener">mlb.com scoring changes</a></td>
+          <td class="status-flag">Flagged for review</td>
+        </tr>
+        <tr>
+          <td>U17-3</td>
+          <td class="wrap">The example in the brief — “Before-review score was not observed for 823088:66:p:MC (page opened after the ruling)”</td>
+          <td class="wrap"><em>blank — game 823088 not fetched here</em></td>
+          <td class="wrap">That note is exactly what this session removed: it was internal bookkeeping (it even printed a raw entry id) written into the irregularity list, and it now exists nowhere in the app — the “Before review” cell simply reads “— (not observed before ruling)”. The example's own game was not re-fetched, so its values are not asserted here. See row S17-3 above for the official wording that replaces the raw <code>MC</code> code.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay" target="_blank" rel="noopener">game/823088/playByPlay</a> (not fetched this session)</td>
+          <td class="status-flag">Flagged for review</td>
+        </tr>
+        <tr>
+          <td>U17-4</td>
+          <td class="wrap">How much faster the incremental poll actually is</td>
+          <td class="wrap"><em>blank — no latency measurement made</em></td>
+          <td class="wrap">This sandbox cannot complete a TLS request to <code>statsapi.mlb.com</code> from a script, so no round-trip timings were measured. What is verified is the mechanism (S17-5, S17-6): per-game loops instead of one batched sweep, MLB's own timecode carried forward, its <code>wait</code> honoured, and a 250 ms review cadence while the official status says a game is in review. No number is claimed.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1.1/game/824474/feed/live/diffPatch?startTimecode=20260820_193000" target="_blank" rel="noopener">feed/live/diffPatch</a></td>
+          <td class="status-unverified">Unverified</td>
+        </tr>
+        <tr>
+          <td>U17-5</td>
+          <td class="wrap">How the 3-second alert sound actually sounds</td>
+          <td class="wrap"><em>blank — cannot be heard here</em></td>
+          <td class="wrap">The chime is synthesised at play time by the Web Audio API (sine drops with falling pitch, long decays, pentatonic notes, low-pass and short feedback delays, gentle compression; ~3 s total). Its construction is regression-tested, but nothing in this sandbox can play or judge audio. Use the <b>🔔 Test Sound</b> button on the Replay Feed to decide — it plays exactly the sound an event plays.</td>
+          <td class="wrap"><a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API" target="_blank" rel="noopener">Web Audio API</a> (platform reference, not MLB)</td>
+          <td class="status-flag">Needs your ear</td>
+        </tr>
+        <tr>
+          <td>U17-6</td>
+          <td class="wrap">Persistence of the official scoring log across a <em>browser</em> restart on the public site</td>
+          <td class="wrap">localStorage + optional server store</td>
+          <td class="wrap">On GitHub Pages there is no server, so the log lives in this browser's <code>localStorage</code> under <code>mlbp.scoringlog.&lt;date&gt;</code> (newest 14 dates). It survives reloads and restarts but not clearing site data. The shared store (<code>/api/scoring-log</code> in <code>server.mjs</code>) is only live when the site is served by <code>npm run serve</code>; its round-trip and append-only merge are covered by <code>tools/restoration-check.mjs</code>.</td>
+          <td class="wrap"><a href="scoring-log.html">scoring-log.html</a> · <a href="https://github.com/snapquast73-boop/PBP1/blob/main/server.mjs" target="_blank" rel="noopener">server.mjs</a></td>
+          <td class="status-unverified">Partly verified</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 style="margin-bottom:6px">17.3 What changed, and the checks that were run</h3>
+    <table class="verify">
+      <thead>
+        <tr><th>#</th><th>Change</th><th>Files</th><th>Verification</th><th>Source link</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>S17-7</td>
+          <td class="wrap">Rows no longer move up and down on their own: the feed sorts by official event time (newest first, entry id as a fixed tie-break) instead of by the last poll that mentioned a row, and the render signature no longer includes that poll clock.</td>
+          <td class="wrap"><code>assets/js/reviews-feed.js</code></td>
+          <td class="wrap"><code>tools/smoke-test.mjs</code> §14 “feed order is by official event time … immune to lastSeen churn”, plus “re-renders are not triggered by lastSeen alone”.</td>
+                  <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/tools/smoke-test.mjs" target="_blank" rel="noopener">tools/smoke-test.mjs §14</a> · <a href="https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime" target="_blank" rel="noopener">official play timestamps</a></td>
+        </tr>
+        <tr>
+          <td>S17-8</td>
+          <td class="wrap">Latency: each live game polls on its own loop and ingests as soon as its own response lands (a slow game can no longer hold up the rest); incremental <code>diffPatch</code> polling with MLB's timecode; review games polled at 250 ms.</td>
+          <td class="wrap"><code>assets/js/reviews-feed.js</code>, <code>assets/js/api.js</code></td>
+          <td class="wrap">§14 ordering tests prove order no longer depends on arrival; the incremental path is exercised through the stubbed <code>diffPatch</code> responses in the smoke harness. Actual speed is U17-4.</td>
+                  <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/tools/smoke-test.mjs" target="_blank" rel="noopener">tools/smoke-test.mjs §14</a> · <a href="https://statsapi.mlb.com/api/v1.1/game/824474/feed/live/diffPatch?startTimecode=20260820_193000" target="_blank" rel="noopener">official diffPatch metaData</a></td>
+        </tr>
+        <tr>
+          <td>S17-9</td>
+          <td class="wrap">The internal “Before-review score was not observed …” note is gone from the feed, and the raw <code>reviewType · inProgress · isOverturned · challengeTeamId</code> blob is no longer rendered.</td>
+          <td class="wrap"><code>assets/js/reviews-feed.js</code></td>
+          <td class="wrap">§14 “an unobserved before-score is NOT logged as an irregularity any more” and “the row no longer prints the raw payload blob or a fetch-time clock”.</td>
+                  <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/tools/smoke-test.mjs" target="_blank" rel="noopener">tools/smoke-test.mjs §14</a> · <a href="https://statsapi.mlb.com/api/v1/gameStatus" target="_blank" rel="noopener">official wording registry</a></td>
+        </tr>
+        <tr>
+          <td>S17-10</td>
+          <td class="wrap">A ~3 s raindrop alert sound for every tracked event, with an on/off toggle and a <b>Test Sound</b> button.</td>
+          <td class="wrap"><code>assets/js/reviews-feed.js</code>, <code>reviews.html</code>, <code>assets/css/style.css</code></td>
+          <td class="wrap">§14 “the alert chime is a ~3 s raindrop built from sine drops”, “Test Sound plays on demand … and reports honestly”, ABS stays silent, cooldown honoured.</td>
+                  <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/tools/smoke-test.mjs" target="_blank" rel="noopener">tools/smoke-test.mjs §14</a> · <a href="https://developer.mozilla.org/en-US/docs/Web/API/OscillatorNode/type" target="_blank" rel="noopener">OscillatorNode.type (platform reference)</a></td>
+        </tr>
+        <tr>
+          <td>S17-11</td>
+          <td class="wrap">New, separate <b>Official Scoring Log</b> page: pending rulings and scoring changes, own poll loop, own storage namespace (<code>mlbp.scoringlog.&lt;date&gt;</code>), append-only records, optional shared server store at <code>/api/scoring-log</code> in a separate directory.</td>
+          <td class="wrap"><code>scoring-log.html</code>, <code>assets/js/scoring-log.js</code>, <code>server.mjs</code></td>
+          <td class="wrap">§14 “scoring-log merge is append-only …”, plus two page tests (records captured, stored, and restored after a refresh); <code>tools/restoration-check.mjs</code> covers POST/GET, the append-only merge, and that the scoring log never writes into the alert-feed store.</td>
+                  <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/main/tools/restoration-check.mjs" target="_blank" rel="noopener">tools/restoration-check.mjs</a> · <a href="https://statsapi.mlb.com/api/v1/eventTypes" target="_blank" rel="noopener">official pending-ruling codes</a></td>
+        </tr>
+      </tbody>
+    </table>
+
   </main>
 
   <footer class="site-footer">

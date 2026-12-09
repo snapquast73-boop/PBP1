@@ -22,9 +22,21 @@
   var Reviews = global.Reviews;
   var FeedLog = global.FeedLog;
 
-  var SCAN_MS = 250;
-  var STATUS_SWEEP_MS = 125;
+  /* Per-game live poll cadence.  Each live game owns its own poll loop, so a
+   * slow game can never hold up a fast one (the old single batched sweep made
+   * every game wait for the slowest response, which is what let rows arrive out
+   * of order).  Games the official status sweep has just flagged as being in a
+   * review are polled at LIVE_REVIEW_MS instead, which is the tightest interval
+   * that still leaves room for the plate-appearance poll of every live game on
+   * a full 15-game slate inside the StatsAPI's published limits. */
+  var SCAN_MS = 500;
+  var LIVE_REVIEW_MS = 250;
+  var STATUS_SWEEP_MS = 500;
   var FETCH_CONCURRENCY = 6;
+  /* MLB's own suggested re-poll delay (`metaData.wait`, seconds) is honoured
+   * when it is known for a game; this is the floor used before the first
+   * incremental response arrives. */
+  var MIN_INCREMENTAL_MS = 1000;
   var FINAL_GRACE_MS = 30 * 60 * 1000;
   var SOUND_COOLDOWN_MS = 2500;
 
@@ -54,10 +66,16 @@
     log: null,
     entries: [],
     snapshots: Object.create(null),
+    /* gamePk -> plays observed so far (incremental responses carry only what
+     * changed, so the running play list is kept here). */
+    seenPlays: Object.create(null),
     irregularities: Object.create(null),
     finalSeen: Object.create(null),
     nextDue: Object.create(null),
     statusByPk: Object.create(null),
+    /* Per-game poll bookkeeping: gamePk -> { timer, busy, timecode, waitMs }. */
+    gameLoops: Object.create(null),
+    tileSeq: 0,
     scanning: false,
     scanError: null,
     soundOn: false,
@@ -274,7 +292,40 @@
     });
   }
 
-  function ingestGame(result, expectedSeq, expectedDate) {
+  /* Merge a play list from an incremental response over what we already hold,
+   * keyed by the official `about.atBatIndex`.  The diff endpoint returns only
+   * the plays that changed; nothing already observed may be dropped. */
+  function mergePlays(previous, incoming) {
+    var byIndex = Object.create(null);
+    var order = [];
+    function take(play) {
+      if (!play || !play.about) return;
+      var idx = String(play.about.atBatIndex);
+      if (!(idx in byIndex)) order.push(idx);
+      var prior = byIndex[idx];
+      byIndex[idx] = prior ? Object.assign({}, prior, play) : play;
+    }
+    (previous || []).forEach(take);
+    (incoming || []).forEach(take);
+    order.sort(function (a, b) { return Number(a) - Number(b); });
+    return order.map(function (idx) { return byIndex[idx]; });
+  }
+
+  /* Per-game view of every play seen so far, and of the last official state
+   * captured for it.  Incremental responses only carry changed plays, so both
+   * live here rather than being re-derived from the latest response. */
+  function mergedPlaysFor(gamePk, incoming, incremental) {
+    var prior = state.seenPlays[gamePk];
+    if (!incremental || !prior) {
+      state.seenPlays[gamePk] = (incoming || []).slice();
+      return state.seenPlays[gamePk];
+    }
+    state.seenPlays[gamePk] = mergePlays(prior, incoming);
+    return state.seenPlays[gamePk];
+  }
+
+  function ingestGame(result, expectedSeq, expectedDate, options) {
+    options = options || {};
     if (expectedSeq !== undefined && expectedSeq !== state.dateSeq) return;
     if (expectedDate !== undefined && expectedDate !== state.date) return;
     if (!result || !result.payload) {
@@ -284,7 +335,8 @@
       return;
     }
     var game = result.game;
-    var plays = Reviews.playsOf(result.payload);
+    var incomingPlays = Reviews.playsOf(result.payload);
+    var plays = mergedPlaysFor(game.gamePk, incomingPlays, !!options.incremental);
     var teams = teamsOf(game);
     var meta = { gamePk: game.gamePk, teams: teams, feed: result.payload };
 
@@ -306,11 +358,13 @@
         scoreTracker.before = review.score || before;
       } else {
         scoreTracker.actual = review.scoreAfter || null;
-        if (!scoreTracker.before) {
-          /* Never infer or fill in the pre-ruling score when the page opened
-           * after resolution (README §"Before / Possible / Actual score tracker"). */
-          noteIrregularity(game.gamePk, 'Before-review score was not observed for ' + review.id + ' (page opened after the ruling).');
-        }
+        /* A resolved review whose pre-ruling score was never on screen is NOT
+         * an irregularity and must not be reported as one: the page simply
+         * opened after the ruling.  The tracker row already says
+         * "— (not observed before ruling)" in its own cell, so nothing is
+         * claimed and nothing is invented.  (Removed 2026-12-09: this note used
+         * to be written into the irregularity list, which surfaced an internal
+         * bookkeeping message — including the raw entry id — inside the feed.) */
       }
       if (scoreTracker.before && review.runsAtRiskCount > 0) {
         scoreTracker.possible = {
@@ -329,6 +383,13 @@
         review: review,
         scoreTracker: scoreTracker,
         firstSeenLabel: MLB.formatGameTime(game.gameDate),
+        /* Official time OF THE EVENT (never the fetch time); null when the
+         * payload publishes none. */
+        eventTimeIso: review.eventTime ? review.eventTime.iso : null,
+        eventTimeBasis: review.eventTime ? review.eventTime.basis : '',
+        eventTimeField: review.eventTime ? review.eventTime.field : '',
+        state: review.state || null,
+        wording: review.wording || null,
       };
 
       var isNew = upsertEntry(entry);
@@ -363,6 +424,10 @@
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
         pending: row,
+        eventTimeIso: row.eventTime ? row.eventTime.iso : null,
+        eventTimeBasis: row.eventTime ? row.eventTime.basis : '',
+        eventTimeField: row.eventTime ? row.eventTime.field : '',
+        state: row.state || null,
         review: {
           typeLabel: 'Official Scorer Ruling Pending',
           reason: row.eventType === 'os_ruling_pending_primary' ? 'Primary event ruling pending' : 'Prior event ruling pending',
@@ -380,9 +445,20 @@
       if (isNewPending) chime('pending');
     });
 
-    /* ---- official scoring changes */
-    var snapshot = Reviews.snapshotPlays(plays);
+    /* ---- official scoring changes
+     *
+     * An incremental response only mentions plays that changed, so its
+     * snapshot is merged into the running one; the diff is then taken against
+     * the merged map.  Comparing a partial response against a full snapshot
+     * would report every play it did not mention as "vanished". */
+    var fresh = Reviews.snapshotPlays(incomingPlays);
     var previous = state.snapshots[game.gamePk];
+    var snapshot;
+    if (options.incremental && previous) {
+      snapshot = Object.assign({}, previous, fresh);
+    } else {
+      snapshot = fresh;
+    }
     var diff = Reviews.diffSnapshots(previous, snapshot);
     state.snapshots[game.gamePk] = snapshot;
 
@@ -394,6 +470,13 @@
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
         change: change,
+        /* The play's own official times; the change itself has no timestamp in
+         * the payload, so `firstObservedAt` records the poll that first saw it
+         * and is labelled as such wherever it is shown. */
+        eventTimeIso: change.playEndTime || null,
+        eventTimeBasis: change.playEndTime ? 'play end' : '',
+        eventTimeField: change.playEndTime ? 'about.endTime' : '',
+        changeObservedAt: change.firstObservedAt || null,
         review: {
           typeLabel: 'Official Scoring Change',
           reason: '',
@@ -419,10 +502,12 @@
       noteIrregularity(game.gamePk, 'Play ' + edit.atBatIndex + ' edited without reclassification (' +
         edit.inningLabel + ') — flagged, not corrected.');
     });
-    diff.vanished.forEach(function (gone) {
-      noteIrregularity(game.gamePk, 'Play ' + gone.atBatIndex + ' (' + gone.inningLabel +
-        ') disappeared from the payload after being observed — flagged, not corrected.');
-    });
+    if (!options.incremental) {
+      diff.vanished.forEach(function (gone) {
+        noteIrregularity(game.gamePk, 'Play ' + gone.atBatIndex + ' (' + gone.inningLabel +
+          ') disappeared from the payload after being observed — flagged, not corrected.');
+      });
+    }
 
     /* ---- counter regressions & official MGR / ABS counters */
     state.counterCache = state.counterCache || Object.create(null);
@@ -450,9 +535,166 @@
     };
   }
 
+  /* ------------------------------------------------------- per-game pollers
+   *
+   * ONE POLL LOOP PER LIVE GAME, not one batched sweep.
+   *
+   * The old design fetched every live game inside a single `Promise.all` and
+   * only ingested them when the slowest response came back, so the order rows
+   * appeared in the feed was decided by network timing rather than by when the
+   * events happened.  Now each game keeps its own timer and ingests the moment
+   * ITS response arrives, and the feed is ordered by the official event time
+   * (see `entrySortKey`), so an out-of-order arrival cannot reorder the list.
+   *
+   * Latency: after the first full feed each game polls the incremental
+   * endpoint (`/feed/live/diffPatch?startTimecode=...`) and carries MLB's own
+   * `metaData.timeStamp` forward, honouring its `metaData.wait` hint.  A game
+   * whose official status is in review is polled at LIVE_REVIEW_MS.
+   */
+
+  function pollIntervalFor(gamePk) {
+    var reviewKey = state.statusByPk[gamePk];
+    if (reviewKey) return LIVE_REVIEW_MS;
+    var loop = state.gameLoops[gamePk];
+    if (loop && loop.waitMs && loop.waitMs > SCAN_MS) return Math.min(loop.waitMs, 5000);
+    return SCAN_MS;
+  }
+
+  function loopFor(gamePk) {
+    var loop = state.gameLoops[gamePk];
+    if (!loop) {
+      loop = { timer: null, busy: false, timecode: null, waitMs: 0, fullNeeded: true, started: 0 };
+      state.gameLoops[gamePk] = loop;
+    }
+    return loop;
+  }
+
+  function stopLoop(gamePk) {
+    var loop = state.gameLoops[gamePk];
+    if (!loop) return;
+    clearTimeout(loop.timer);
+    delete state.gameLoops[gamePk];
+  }
+
+  function stopAllLoops() {
+    Object.keys(state.gameLoops).forEach(stopLoop);
+  }
+
+  function scheduleLoop(gamePk, delay) {
+    var loop = loopFor(gamePk);
+    clearTimeout(loop.timer);
+    loop.timer = setTimeout(function () { pollGame(gamePk); }, delay);
+  }
+
+  /* Bring this game's state up to date.  Incremental when a timecode is
+   * known; a full play-by-play read otherwise (first poll, or when the stream
+   * reports a gap the diff cannot express). */
+  function pollGame(gamePk) {
+    var loop = state.gameLoops[gamePk];
+    if (!loop) return;
+    if (loop.busy) { scheduleLoop(gamePk, 100); return; }
+    if (document.hidden) { scheduleLoop(gamePk, 1000); return; }
+    var game = state.games.filter(function (g) { return g.gamePk === gamePk; })[0];
+    if (!game) { stopLoop(gamePk); return; }
+    if (!shouldFetch(game, Date.now())) { stopLoop(gamePk); return; }
+
+    var seq = state.dateSeq;
+    var date = state.date;
+    loop.busy = true;
+
+    var work;
+    if (loop.timecode && !loop.fullNeeded) {
+      work = MLB.liveDiff(gamePk, loop.timecode, { retries: 0 })
+        .then(function (diff) {
+          if (seq !== state.dateSeq || date !== state.date) return null;
+          var stamp = MLB.toTimecode(diff && diff.metaData);
+          if (stamp) loop.timecode = stamp;
+          if (diff && diff.metaData && typeof diff.metaData.wait === 'number') {
+            loop.waitMs = Math.max(0, diff.metaData.wait * 1000);
+          }
+          var status = (diff && diff.gameData && diff.gameData.status) || null;
+          var plays = Reviews.playsOf(diff);
+          if (status) {
+            var review = Reviews.statusReview(status);
+            var prevKey = state.statusByPk[gamePk] || '';
+            var nextKey = review ? review.code + '|' + review.reason : '';
+            if (nextKey !== prevKey) state.statusByPk[gamePk] = nextKey;
+          }
+          /* A diff that carries no plays at all is not an error: nothing has
+           * changed since that timecode, so there is nothing to ingest. */
+          if (!plays.length) return { game: game, changed: false };
+          return { game: game, changed: true, diffMode: true, payload: diff };
+        })
+        .catch(function (err) {
+          /* Gap / unknown timecode / endpoint hiccup: fall back to a full read
+           * on the next tick rather than silently stalling. */
+          loop.fullNeeded = true;
+          loop.timecode = null;
+          throw err;
+        });
+    } else {
+      work = fetchGame(game).then(function (result) {
+        if (result && result.payload) {
+          var stamp = MLB.toTimecode(result.payload.metaData);
+          loop.timecode = stamp;
+          loop.fullNeeded = !stamp;
+          if (result.payload.metaData && typeof result.payload.metaData.wait === 'number') {
+            loop.waitMs = Math.max(0, result.payload.metaData.wait * 1000);
+          }
+        }
+        return result;
+      });
+    }
+
+    return work.then(function (result) {
+      if (seq !== state.dateSeq || date !== state.date) return;
+      if (result && result.payload) {
+        ingestGame(result, seq, date, { incremental: !!result.diffMode });
+        persist(seq, date);
+        renderIfChanged();
+      }
+      state.scanError = null;
+      state.lastScanAt = Date.now();
+      updateChrome();
+    }).catch(function (err) {
+      if (seq !== state.dateSeq || date !== state.date) return;
+      if (!(err && err.quiet)) state.scanError = err;
+      state.lastScanAt = Date.now();
+      updateChrome();
+    }).then(function () {
+      loop.busy = false;
+      if (seq !== state.dateSeq || date !== state.date) return;
+      if (!state.gameLoops[gamePk]) return;
+      scheduleLoop(gamePk, pollIntervalFor(gamePk));
+    });
+  }
+
+  function ensureLoops() {
+    var now = Date.now();
+    var wanted = Object.create(null);
+    state.games.forEach(function (g) {
+      if (!shouldFetch(g, now)) return;
+      wanted[g.gamePk] = true;
+      var loop = state.gameLoops[g.gamePk];
+      if (!loop) {
+        loop = loopFor(g.gamePk);
+        loop.started = now;
+        /* First poll immediately: a game that starts while the page is open is
+         * in the feed one poll later, not one sweep later. */
+        scheduleLoop(g.gamePk, 0);
+      }
+    });
+    Object.keys(state.gameLoops).forEach(function (pk) {
+      if (!wanted[pk]) stopLoop(pk);
+    });
+  }
+
+  /* Slate sweep: the official schedule is the only authority on WHICH games
+   * exist and what their official status is, so it sets the game list and the
+   * per-game review state that drives the faster poll interval. */
   function scan() {
     if (state.scanning) return;
-    if (document.hidden) { scheduleScan(1000); return; }
+    if (document.hidden) { scheduleScan(SCAN_MS); return; }
     var scanSeq = state.dateSeq;
     var scanDate = state.date;
     state.scanning = true;
@@ -462,25 +704,11 @@
       .then(function (payload) {
         if (scanSeq !== state.dateSeq || scanDate !== state.date) return null;
         state.games = flattenGames(payload);
-        var now = Date.now();
-        var due = state.games.filter(function (g) { return shouldFetch(g, now); });
         state.scanError = null;
-        if (!due.length) {
-          updateChrome();
-          renderIfChanged();
-          return null;
-        }
-        return runLimited(due, FETCH_CONCURRENCY, function (game) {
-          if (scanSeq !== state.dateSeq || scanDate !== state.date) return Promise.resolve();
-          return fetchGame(game).then(function (result) {
-            ingestGame(result, scanSeq, scanDate);
-          });
-        }).then(function () {
-          if (scanSeq !== state.dateSeq || scanDate !== state.date) return;
-          persist(scanSeq, scanDate);
-          renderIfChanged();
-          updateChrome();
-        });
+        applyStatuses(state.games);
+        ensureLoops();
+        updateChrome();
+        renderIfChanged();
       })
       .catch(function (err) {
         if (scanSeq !== state.dateSeq || scanDate !== state.date) return;
@@ -490,9 +718,15 @@
       .then(function () {
         if (scanSeq !== state.dateSeq || scanDate !== state.date) return;
         state.scanning = false;
-        state.lastScanAt = Date.now();
         scheduleScan(SCAN_MS);
       });
+  }
+
+  function applyStatuses(games) {
+    (games || []).forEach(function (g) {
+      var review = Reviews.statusReview(g.status);
+      state.statusByPk[g.gamePk] = review ? review.code + '|' + review.reason : '';
+    });
   }
 
   function scheduleScan(delay) {
@@ -501,7 +735,9 @@
     state.timers.scan = setTimeout(scan, delay);
   }
 
-  /* 125 ms official status sweep: catches a review the moment MLB flips it. */
+  /* Official status sweep: the lean schedule projection says the moment MLB
+   * flips a game into (or out of) a review state, and that flip is what
+   * switches the affected game's own poll to the 250 ms review cadence. */
   function sweep() {
     if (document.hidden) return;
     var sweepSeq = state.dateSeq;
@@ -517,70 +753,209 @@
         if (prev !== nextKey) {
           state.statusByPk[g.gamePk] = nextKey;
           if (review) {
-            /* Out-of-band fetch: don't wait for the current scan to finish. */
-            fetchGame(g).then(function (result) {
-              if (sweepSeq !== state.dateSeq || sweepDate !== state.date) return;
-              ingestGame(result, sweepSeq, sweepDate);
-              persist(sweepSeq, sweepDate);
-              renderIfChanged();
-              updateChrome();
-            });
+            /* Poll this game NOW rather than waiting for its next tick. */
+            var loop = state.gameLoops[g.gamePk];
+            if (loop) { clearTimeout(loop.timer); pollGame(g.gamePk); }
           }
         }
       });
-    }).catch(function () { /* the scan owns error reporting */ });
+    }).catch(function () { /* the slate scan owns error reporting */ });
   }
 
   /* ------------------------------------------------------------- sound/notify */
 
+  /* ------------------------------------------------- official game-state strip
+   *
+   * ONE renderer for the official live state of a captured entry — score, outs,
+   * count, batter, pitcher, inning — so the Replay Feed rows and the separate
+   * Official Scoring Log page show the identical wording.
+   *
+   * `state` comes from Reviews.stateFieldsOf, i.e. straight out of the payload
+   * (`result.awayScore/homeScore`, `count.outs`, `count.balls/strikes`,
+   * `matchup.batter/pitcher.fullName`, `about.inning`).  Anything the payload
+   * does not publish renders as "not published" — never as 0, and never as a
+   * value carried over from a different play.
+   */
+  function stateStrip(state) {
+    if (!state) return '';
+    function known(v) { return v === null || v === undefined || v === '' ? '<span class="state-missing">not published</span>' : UI.esc(v); }
+    var score = state.score ? state.score.away + '–' + state.score.home : null;
+    var count = (state.balls === null || state.balls === undefined || state.strikes === null || state.strikes === undefined)
+      ? null : state.balls + '-' + state.strikes;
+    var items = [
+      ['Score', known(score)],
+      ['Outs', known(state.outs)],
+      ['Count', known(count)],
+      ['Batter', known(state.batter)],
+      ['Pitcher', known(state.pitcher)],
+      ['Inning', known(state.inningLabel)],
+    ];
+    return '<dl class="state-strip">' + items.map(function (pair) {
+      return '<dt>' + UI.esc(pair[0]) + '</dt><dd>' + pair[1] + '</dd>';
+    }).join('') + '</dl>';
+  }
+
+  /* Official event time, always labelled with where it came from. */
+  function eventTimeHtml(iso, basis, field) {
+    if (!iso) {
+      return '<div class="event-time event-time-missing" title="The official payload carries no timestamp for this event">' +
+        'Official timestamp <span class="state-missing">not published</span></div>';
+    }
+    var shown = MLB.formatEventTime(iso, { date: true });
+    var exact = MLB.eventTimeIso(iso);
+    return '<div class="event-time" title="Official time of the event: ' + UI.esc(exact) +
+      (field ? ' (' + UI.esc(field) + ')' : '') + '">' +
+      '🕒 ' + UI.esc(shown) +
+      (basis ? ' <span class="event-time-basis">' + UI.esc(basis) + '</span>' : '') +
+    '</div>';
+  }
+
+  /* The API's own wording for the review code, verbatim and attributed.
+   * `MC` therefore reads "Manager challenge: Force play" — the registry's
+   * detailedState from GET /api/v1/gameStatus — instead of a raw code, and the
+   * raw JSON block that used to be printed on the row (reviewType · inProgress ·
+   * isOverturned · challengeTeamId) is gone: it was internal bookkeeping, not an
+   * official label, and it was the thing cluttering the tracker. */
+  function officialWordingHtml(entry) {
+    var w = entry && entry.wording;
+    if (!w || !w.reviewTypeWording) return '';
+    return '<div class="official-wording" title="Official wording: ' +
+      UI.esc(w.source) + '">' + UI.esc(w.reviewTypeWording) + '</div>';
+  }
+
   var audioCtx = null;
 
-  function chime(reason) {
-    if (!state.soundOn) return;
-    var now = Date.now();
-    if (now - state.lastChimeAt < SOUND_COOLDOWN_MS) return;
-    state.lastChimeAt = now;
+  /* ------------------------------------------------------------ alert sound
+   *
+   * A ~3 SECOND RAINDROP CHIME, designed to be pleasant on the 400th listen of
+   * a day rather than just audible on the first:
+   *
+   *   - every tone is a pure sine wave (no square/saw harmonics, which is what
+   *     makes short beeps feel harsh), and each "drop" falls in pitch as it
+   *     decays, which is the acoustic shape of a water droplet;
+   *   - amplitudes are low (peaks around 0.05-0.16 of full scale) with long
+   *     exponential tails (~1.2-2.6 s), so drops overlap into a wash instead
+   *     of firing as separate beeps;
+   *   - the notes are an A-minor pentatonic cluster (A4, C5, D5, E5, G5, A5),
+   *     so no interval is dissonant however the drops overlap;
+   *   - a low-pass filter and a short feedback delay give the drops room, which
+   *     keeps the sound soft-edged and stops it from fatiguing the ear.
+   *
+   * A gentle compressor sits across the whole effect so the peak never clips
+   * and the level stays even when several events land together.
+   *
+   * Everything is built from the Web Audio API only; if the browser cannot run
+   * it the function returns quietly (a missing sound is never a failure).
+   * Silence the alert any time with the Sound toggle; the Test button plays the
+   * same chime so the alert path can be checked without waiting for a game.
+   */
+  var RAINDROP_SECONDS = 3;
+
+  function ensureAudio() {
+    if (audioCtx) return audioCtx;
     try {
       var Ctx = global.AudioContext || global.webkitAudioContext;
-      if (!Ctx) return;
-      if (!audioCtx) audioCtx = new Ctx();
-      if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
-      var t0 = audioCtx.currentTime;
-      var master = audioCtx.createGain();
-      master.gain.value = 0.0001;
-      master.connect(audioCtx.destination);
-      master.gain.exponentialRampToValueAtTime(0.22, t0 + 0.05);
-      master.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.5);
+      if (!Ctx) return null;
+      audioCtx = new Ctx();
+    } catch (e) { audioCtx = null; }
+    return audioCtx;
+  }
 
-      var echo = audioCtx.createDelay(0.5);
-      echo.delayTime.value = 0.22;
-      var echoGain = audioCtx.createGain();
-      echoGain.gain.value = 0.28;
-      master.connect(echo);
-      echo.connect(echoGain);
-      echoGain.connect(audioCtx.destination);
+  function playRaindrop() {
+    var ctx = ensureAudio();
+    if (!ctx) return false;
+    try {
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+      var t0 = ctx.currentTime;
 
-      function drop(at, freq, dur) {
-        var osc = audioCtx.createOscillator();
-        var gain = audioCtx.createGain();
+      /* Output chain: gentle compressor -> destination. */
+      var comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.knee.value = 24;
+      comp.ratio.value = 3;
+      comp.attack.value = 0.006;
+      comp.release.value = 0.35;
+      comp.connect(ctx.destination);
+
+      /* Air: a low-pass keeps the drops soft-edged. */
+      var lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 4200;
+      lp.Q.value = 0.35;
+      lp.connect(comp);
+
+      var mix = ctx.createGain();
+      mix.gain.value = 1;
+      mix.connect(lp);
+
+      /* Room: two short delays at different times, fed back once or twice. */
+      [[0.19, 0.22], [0.31, 0.16]].forEach(function (pair) {
+        var delay = ctx.createDelay(1);
+        delay.delayTime.value = pair[0];
+        var fb = ctx.createGain();
+        fb.gain.value = pair[1];
+        var wet = ctx.createGain();
+        wet.gain.value = 0.5;
+        mix.connect(delay);
+        delay.connect(fb);
+        fb.connect(delay);
+        delay.connect(wet);
+        wet.connect(lp);
+      });
+
+      /* One water drop: sine, pitch falling by a third across its tail. */
+      function drop(at, freq, dur, peak) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        var pan = null;
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, at);
-        osc.frequency.exponentialRampToValueAtTime(freq * 0.9, at + dur);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.66, at + dur);
         gain.gain.setValueAtTime(0.0001, at);
-        gain.gain.exponentialRampToValueAtTime(0.6, at + 0.02);
+        gain.gain.exponentialRampToValueAtTime(peak, at + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
         osc.connect(gain);
-        gain.connect(master);
+        if (ctx.createStereoPanner) {
+          pan = ctx.createStereoPanner();
+          pan.pan.value = (Math.random() * 0.7) - 0.35;
+          gain.connect(pan);
+          pan.connect(mix);
+        } else {
+          gain.connect(mix);
+        }
         osc.start(at);
         osc.stop(at + dur + 0.05);
       }
 
-      drop(t0 + 0.0, 1180, 0.18);
-      drop(t0 + 0.16, 880, 0.22);
-      drop(t0 + 0.34, 1320, 0.3);
-      drop(t0 + 0.52, 660, 0.7);
-      drop(t0 + 0.58, 990, 0.7);
-    } catch (e) { /* audio is a nicety, never a failure path */ }
+      /* The motif: a soft two-note "look here", then a small shower of drops
+       * that dies away by ~3 s. Frequencies are a pentatonic cluster. */
+      drop(t0 + 0.00, 880.00, 0.55, 0.10);   /* A5  */
+      drop(t0 + 0.22, 659.25, 0.75, 0.09);   /* E5  */
+      drop(t0 + 0.55, 587.33, 0.55, 0.055);  /* D5  */
+      drop(t0 + 0.68, 783.99, 0.65, 0.050);  /* G5  */
+      drop(t0 + 0.95, 523.25, 0.60, 0.048);  /* C5  */
+      drop(t0 + 1.12, 880.00, 0.70, 0.042);  /* A5  */
+      drop(t0 + 1.45, 440.00, 0.75, 0.040);  /* A4  */
+      drop(t0 + 1.58, 659.25, 0.60, 0.034);  /* E5  */
+      drop(t0 + 1.90, 587.33, 0.70, 0.030);  /* D5  */
+      drop(t0 + 2.05, 783.99, 0.55, 0.026);  /* G5  */
+      drop(t0 + 2.38, 523.25, 0.60, 0.022);  /* C5  */
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* `reason` chooses the accent only; the melody is the same so the alert is
+   * recognisable at a glance-free distance.  ABS pitch challenges stay silent
+   * (uploaded reviews.html button title: "… (not ABS)"). */
+  function chime(reason) {
+    if (!state.soundOn) return false;
+    if (reason === 'abs') return false;
+    var now = Date.now();
+    if (now - state.lastChimeAt < SOUND_COOLDOWN_MS) return false;
+    state.lastChimeAt = now;
+    return playRaindrop();
   }
 
   function notifyRunAtRisk(review, teams) {
@@ -621,9 +996,62 @@
     return true;
   }
 
+  /* STABLE ORDERING BY OFFICIAL EVENT TIME, NEWEST FIRST.
+   *
+   * Why this exists: the feed used to sort by `lastSeen`, the local clock of
+   * the last poll that mentioned the row.  `lastSeen` changes on every poll
+   * for still-active rows (an open review is re-ingested each time), so rows
+   * climbed back to the top of the list on their own and the list appeared to
+   * reshuffle itself.  Two different games finishing within the same poll
+   * could also swap places depending on which HTTP response arrived first.
+   *
+   * The sort key is now, in order:
+   *   1. the official event time of the row (`eventTimeIso`, from
+   *      `about.endTime` / `playEvents[i].startTime` — see Reviews.eventTimeOf),
+   *   2. for rows whose payload publishes no timestamp (an official scoring
+   *      change has none, so its key is the play's official end time), the
+   *      same field is used, and only when even that is absent does the row
+   *      fall back to the poll that first observed it,
+   *   3. the entry id as a final, deterministic tie-break.
+   *
+   * The result never depends on poll order, network timing, or how long a
+   * review has been open.
+   */
+  function entrySortKey(entry) {
+    if (!entry) return { ms: null, tie: '' };
+    var ms = null;
+    if (entry.eventTimeIso) {
+      var parsed = Date.parse(entry.eventTimeIso);
+      if (!isNaN(parsed)) ms = parsed;
+    }
+    /* A scoring change's own event time is the play's end time; if that is
+     * absent the moment it was first observed is the only honest fallback and
+     * is explicitly the lowest priority. */
+    if (ms === null && entry.kind === 'scoring_change' && entry.change) {
+      if (entry.change.to && entry.change.to.playEndTime) {
+        var end = Date.parse(entry.change.to.playEndTime);
+        if (!isNaN(end)) ms = end;
+      }
+      if (ms === null && entry.change.firstObservedAt) ms = Number(entry.change.firstObservedAt) || null;
+    }
+    if (ms === null && entry.changeObservedAt) ms = Number(entry.changeObservedAt) || null;
+    return { ms: ms, tie: String(entry.id || '') };
+  }
+
+  function compareEntries(a, b) {
+    var ka = entrySortKey(a);
+    var kb = entrySortKey(b);
+    if (ka.ms !== null && kb.ms !== null && ka.ms !== kb.ms) return kb.ms - ka.ms;
+    /* Rows with no official time at all sort below rows that have one, instead
+     * of being mixed in at an arbitrary position. */
+    if (ka.ms === null && kb.ms !== null) return 1;
+    if (ka.ms !== null && kb.ms === null) return -1;
+    if (ka.tie === kb.tie) return 0;
+    return ka.tie < kb.tie ? 1 : -1;
+  }
+
   function visibleEntries() {
-    return state.entries.filter(function (e) { return entryMatches(e, state.filter); })
-      .sort(function (a, b) { return (b.lastSeen || 0) - (a.lastSeen || 0); });
+    return state.entries.filter(function (e) { return entryMatches(e, state.filter); }).sort(compareEntries);
   }
 
   function statsFor() {
@@ -809,12 +1237,14 @@
           '<span>' + UI.esc(r.inningLabel || '') + '</span>' +
           (r.challengerSide && r.challengerSide !== 'unknown' && r.challenger
             ? '<span>Challenged by ' + UI.esc(r.challenger) + (r.challengerRole ? ' (' + UI.esc(r.challengerRole) + ')' : '') + '</span>' : '') +
-          '<span>' + new Date(entry.lastSeen || Date.now()).toLocaleTimeString() + '</span>' +
           '<a href="https://statsapi.mlb.com/api/v1/game/' + encodeURIComponent(entry.gamePk) + '/playByPlay" target="_blank" rel="noopener" title="Official MLB StatsAPI play-by-play source">MLB API ↗</a>' +
         '</div>' +
         '<div class="feed-title">' + UI.esc((r.batter && r.batter.name) || '') +
           (r.pitcher && r.pitcher.name ? ' vs ' + UI.esc(r.pitcher.name) : '') + '</div>' +
+        eventTimeHtml(entry.eventTimeIso, entry.eventTimeBasis, entry.eventTimeField) +
         (r.description ? '<div class="feed-sub">' + UI.esc(r.description) + '</div>' : '') +
+        officialWordingHtml(entry) +
+        stateStrip(entry.state) +
         absLine + changeHtml + pendingHtml +
         (trackerHtml ? trackerHtml : '') +
         (counterText ? '<div class="counter-note"' + (counterSummaryTitle ? ' title="' + UI.esc(counterSummaryTitle) + '"' : '') + '>' + UI.esc(counterText) + '</div>' : '') +
@@ -850,12 +1280,19 @@
       });
   }
 
+  /* The render signature deliberately EXCLUDES `lastSeen`: that field changes
+   * on every poll, so including it made the feed re-render — and the whole list
+   * get rebuilt — on every poll even when no displayed value had changed.  Only
+   * data that is actually on screen goes into the signature. */
   function entriesSignature() {
-    return state.filter + '|' + state.games.length + '|' + (state.lastGameDate || '') + '|' + state.entries.map(function (e) {
-      return [e.id, e.lastSeen, e.review && e.review.outcome, e.review && e.review.inProgress,
-        e.scoreTracker && e.scoreTracker.actual ? e.scoreTracker.actual.away + '-' + e.scoreTracker.actual.home : '',
-        e.scoreTracker && e.scoreTracker.before ? e.scoreTracker.before.away + '-' + e.scoreTracker.before.home : ''].join(':');
-    }).join('|');
+    return state.filter + '|' + state.games.length + '|' + (state.lastGameDate || '') + '|' +
+      state.entries.map(function (e) {
+        return [e.id, e.eventTimeIso, e.review && e.review.outcome, e.review && e.review.inProgress,
+          e.review && e.review.typeLabel,
+          e.scoreTracker && e.scoreTracker.actual ? e.scoreTracker.actual.away + '-' + e.scoreTracker.actual.home : '',
+          e.scoreTracker && e.scoreTracker.before ? e.scoreTracker.before.away + '-' + e.scoreTracker.before.home : '',
+          e.state ? [e.state.score && e.state.score.away, e.state.score && e.state.score.home, e.state.outs, e.state.balls, e.state.strikes].join(',') : ''].join(':');
+      }).join('|');
   }
 
   function renderIfChanged() {
@@ -956,6 +1393,7 @@
     state.games = [];
     state.entries = [];
     state.snapshots = Object.create(null);
+    state.seenPlays = Object.create(null);
     state.irregularities = Object.create(null);
     state.finalSeen = Object.create(null);
     state.nextDue = Object.create(null);
@@ -980,6 +1418,28 @@
 
   function setFilter(filter) { state.filter = filter; render(); }
 
+  /* Audition the alert sound on demand — the toggle's preview and the explicit
+   * Test button both come through here so what you hear is exactly what an
+   * event will play. */
+  function testSound() {
+    state.lastChimeAt = 0;
+    var played = playRaindrop();
+    var btn = $('sound-test-btn');
+    if (btn) {
+      var was = state.soundOn;
+      btn.classList.add('btn-on');
+      btn.textContent = played ? '🔔 Playing…' : '🔇 Audio unavailable';
+      setTimeout(function () {
+        btn.classList.remove('btn-on');
+        btn.textContent = was ? '🔔 Test Sound' : '🔔 Test Sound (sound is off)';
+      }, Math.round(RAINDROP_SECONDS * 1000));
+    }
+    statusLine(played
+      ? 'Playing the alert sound (' + RAINDROP_SECONDS + 's raindrop chime) — every tracked event plays this.'
+      : 'This browser cannot play the alert sound (Web Audio unavailable or blocked).', !played);
+    return played;
+  }
+
   function toggleSound() {
     state.soundOn = !state.soundOn;
     savePref('sound', state.soundOn);
@@ -988,7 +1448,9 @@
       btn.textContent = state.soundOn ? '🔊 Sound On' : '🔇 Sound Off';
       btn.classList.toggle('btn-on', state.soundOn);
     }
-    if (state.soundOn) chime('preview');
+    var testBtn = $('sound-test-btn');
+    if (testBtn) testBtn.textContent = state.soundOn ? '🔔 Test Sound' : '🔔 Test Sound (sound is off)';
+    if (state.soundOn) testSound();
   }
 
   function toggleNotify() {
@@ -1023,6 +1485,11 @@
       soundBtn.textContent = state.soundOn ? '🔊 Sound On' : '🔇 Sound Off';
       soundBtn.classList.toggle('btn-on', state.soundOn);
       soundBtn.addEventListener('click', toggleSound);
+    }
+    var testBtn = $('sound-test-btn');
+    if (testBtn) {
+      testBtn.textContent = state.soundOn ? '🔔 Test Sound' : '🔔 Test Sound (sound is off)';
+      testBtn.addEventListener('click', function () { testSound(); });
     }
     var notifyBtn = $('notify-toggle-btn');
     if (notifyBtn) {
@@ -1076,10 +1543,19 @@
     setDate: setDate,
     setFilter: setFilter,
     toggleSound: toggleSound,
+    testSound: testSound,
+    chime: chime,
+    playRaindrop: playRaindrop,
     toggleNotify: toggleNotify,
     scan: scan,
     state: state,
+    stateStrip: stateStrip,
+    officialWordingHtml: officialWordingHtml,
+    eventTimeHtml: eventTimeHtml,
+    entrySortKey: entrySortKey,
+    compareEntries: compareEntries,
     SCAN_MS: SCAN_MS,
+    LIVE_REVIEW_MS: LIVE_REVIEW_MS,
     STATUS_SWEEP_MS: STATUS_SWEEP_MS,
     FETCH_CONCURRENCY: FETCH_CONCURRENCY,
   };

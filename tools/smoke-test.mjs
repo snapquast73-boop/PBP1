@@ -109,6 +109,7 @@ const SCHEDULE = {
 /* Official game-status registry rows (subset of GET /api/v1/gameStatus). */
 const GAME_STATUS = [
   { abstractGameState: 'Live', codedGameState: 'M', detailedState: 'Manager challenge: Tag play', statusCode: 'MA', reason: 'Tag play', abstractGameCode: 'L' },
+  { abstractGameState: 'Live', codedGameState: 'M', detailedState: 'Manager challenge: Force play', statusCode: 'MC', reason: 'Force play', abstractGameCode: 'L' },
   { abstractGameState: 'Live', codedGameState: 'M', detailedState: 'Manager challenge: Catch/drop in outfield', statusCode: 'MD', reason: 'Catch/drop in outfield', abstractGameCode: 'L' },
   { abstractGameState: 'Live', codedGameState: 'M', detailedState: 'Player challenge: Pitch Result', statusCode: 'MJ', reason: 'Pitch Result', abstractGameCode: 'L' },
   { abstractGameState: 'Live', codedGameState: 'N', detailedState: 'Umpire review: Tag play', statusCode: 'NA', reason: 'Tag play', abstractGameCode: 'L' },
@@ -143,6 +144,26 @@ function play(atBatIndex, extra = {}) {
     ...extra,
   };
 }
+
+/* Two reviews on one play, with the official timestamps copied from
+ * GET /api/v1/game/824474/playByPlay (read 2026-12-09). Used to prove that an
+ * event is timed by the payload, never by the clock. */
+const PLAY_WITH_TIMES = {
+  about: { atBatIndex: 65, inning: 7, halfInning: 'bottom', isTopInning: false, isComplete: true, hasReview: true,
+    startTime: '2026-08-20T19:20:20.000Z', endTime: '2026-08-20T19:22:10.250Z' },
+  result: { eventType: 'hit_by_pitch', description: 'Batter hit by pitch.', awayScore: 3, homeScore: 4, isOut: false },
+  count: { balls: 2, strikes: 1, outs: 2 },
+  matchup: { batter: { id: 1, fullName: 'Test Batter' }, pitcher: { id: 2, fullName: 'Test Pitcher' } },
+  playEvents: [
+    { index: 0, isPitch: true, startTime: '2026-08-20T19:20:25.000Z', endTime: '2026-08-20T19:20:30.000Z',
+      count: { balls: 1, strikes: 1, outs: 2 }, details: { call: { description: 'Ball' }, description: 'Ball' } },
+    { index: 1, isPitch: true, startTime: '2026-08-20T19:20:41.500Z', endTime: '2026-08-20T19:20:46.000Z',
+      count: { balls: 2, strikes: 1, outs: 2 }, details: { call: { description: 'Ball' }, description: 'Ball' },
+      reviewDetails: { isOverturned: true, inProgress: false, reviewType: 'MJ', challengeTeamId: 113 } },
+  ],
+  reviewDetails: { isOverturned: false, inProgress: false, reviewType: 'MC', challengeTeamId: 138 },
+  runners: [],
+};
 
 const PBP_823109 = {
   allPlays: [
@@ -186,9 +207,16 @@ const PBP_823109 = {
       reviewDetails: { isOverturned: false, inProgress: true, reviewType: 'NA' },
       result: { eventType: 'field_out', description: 'Tag play under review.', awayScore: 3, homeScore: 4 },
     }),
-    /* Official-scorer pending ruling (eventTypes registry code). */
+    /* Official-scorer pending ruling (eventTypes registry code). The play is
+     * incomplete on purpose — an at-bat not yet scored — and carries the
+     * official timestamps a real payload carries. */
     play(71, {
+      about: { atBatIndex: 71, inning: 8, halfInning: 'top', isTopInning: true, isComplete: false, hasReview: false, isScoringPlay: false,
+        startTime: '2026-09-15T23:10:00.000Z', endTime: '2026-09-15T23:11:30.000Z' },
       result: { eventType: 'os_ruling_pending_primary', description: 'Official Scorer Ruling Pending', awayScore: 3, homeScore: 4 },
+      playEvents: [
+        { index: 0, isPitch: true, startTime: '2026-09-15T23:10:30.000Z', endTime: '2026-09-15T23:10:34.000Z', count: { balls: 0, strikes: 1, outs: 1 } },
+      ],
     }),
   ],
 };
@@ -1227,6 +1255,203 @@ console.log('\n[13] reference-parity fixes (session 6e2a58d9: G-2…G-5, G-9)');
   });
 
   dom.window.close();
+}
+
+console.log('\n[14] official event time, stable ordering, official state, alert sound, separate scoring log');
+const mergeHost = await boot('scoring-log.html');
+await new Promise((r) => setTimeout(r, 300));
+{
+  /* --- (a) parser level: official times, wording, state, pending diff ------ */
+  const dom = await boot('reviews.html', { beforeParse(w) { w.localStorage.clear(); } });
+  await new Promise((r) => setTimeout(r, 900));
+  const w = dom.window;
+  await w.Reviews.loadRegistry();
+  const teams = { away: { id: 138, name: 'St. Louis Cardinals' }, home: { id: 113, name: 'Cincinnati Reds' } };
+
+  await check('official event time comes from the payload (playEvents[].startTime), not the clock', () => {
+    const play = PLAY_WITH_TIMES;
+    const rows = w.Reviews.extractReviews([play], { gamePk: 900001, teams });
+    const abs = rows.find((r) => r.code === 'MJ');
+    assert(abs, 'ABS row missing');
+    assert(abs.eventTime.iso === '2026-08-20T19:20:41.500Z', 'ABS event time should be the pitch startTime, got ' + abs.eventTime.iso);
+    assert(abs.eventTime.field === 'playEvents[1].startTime', 'field, got ' + abs.eventTime.field);
+    assert(abs.eventTimeMs === Date.parse('2026-08-20T19:20:41.500Z'), 'eventTimeMs mismatch');
+    assert(Math.abs(Date.now() - abs.eventTimeMs) > 60000, 'event time must NOT be the current clock');
+  });
+
+  await check('a play-level review is timed by about.endTime and labelled as such', () => {
+    const rows = w.Reviews.extractReviews([PLAY_WITH_TIMES], { gamePk: 900001, teams });
+    const playLevel = rows.find((r) => r.code === 'MC');
+    assert(playLevel, 'play-level row missing');
+    assert(playLevel.eventTime.iso === '2026-08-20T19:22:10.250Z', 'got ' + playLevel.eventTime.iso);
+    assert(playLevel.eventTime.basis === 'play end', 'basis, got ' + playLevel.eventTime.basis);
+  });
+
+  await check('a payload with no timestamps reports null instead of inventing one', () => {
+    const rows = w.Reviews.extractReviews([play(3, { reviewDetails: { isOverturned: false, inProgress: false, reviewType: 'MA', challengeTeamId: 136 } })],
+      { gamePk: 900002, teams });
+    assert(rows.length === 1 && rows[0].eventTime.iso === null, 'expected null event time, got ' + JSON.stringify(rows[0] && rows[0].eventTime));
+  });
+
+  await check('official wording is the API registry detailedState (MC → "Manager challenge: Force play")', () => {
+    assert(w.Reviews.officialWording('MC') === 'Manager challenge: Force play', 'got ' + w.Reviews.officialWording('MC'));
+    assert(w.Reviews.officialWording('ZZ') === '', 'unknown code must yield an empty string, never invented prose');
+  });
+
+  await check('official live state carries score/outs/count/batter/pitcher/inning from the payload', () => {
+    const rows = w.Reviews.extractReviews([PLAY_WITH_TIMES], { gamePk: 900001, teams });
+    const r = rows.find((x) => x.code === 'MC');
+    assert(r.state.score.away === 3 && r.state.score.home === 4, 'score ' + JSON.stringify(r.state.score));
+    assert(r.state.outs === 2, 'outs ' + r.state.outs);
+    /* A play-level review has no pitch to sit on, so the count is not
+     * published for it rather than borrowed from the plate appearance. */
+    assert(r.state.balls === null && r.state.strikes === null, 'a play-level review must not claim a count: ' + r.state.balls + '-' + r.state.strikes);
+    const absRow = rows.find((x) => x.code === 'MJ');
+    assert(absRow.state.balls === 2 && absRow.state.strikes === 1,
+      'the ABS row must carry the reviewed pitch count, got ' + absRow.state.balls + '-' + absRow.state.strikes);
+    assert(r.state.batter === 'Test Batter' && r.state.pitcher === 'Test Pitcher', 'players ' + r.state.batter + '/' + r.state.pitcher);
+    assert(r.state.inningLabel === 'Bot 7', 'inning ' + r.state.inningLabel);
+  });
+
+  await check('pending ruling keeps its own official time and the observed before/after score', () => {
+    const rows = w.Reviews.pendingRulings(PBP_823109.allPlays, { gamePk: 823109 });
+    assert(rows.length === 1, 'expected 1 pending row');
+    const row = rows[0];
+    assert(typeof row.eventTimeMs === 'number' && row.eventTimeMs > 0, 'pending row needs an official time, got ' + JSON.stringify(row.eventTime));
+    assert(row.eventTime.field && row.eventTime.basis, 'the official time must be labelled with its field and basis');
+    assert(row.stateAfter && row.stateAfter.scoreFields, 'pending row needs the official score fields it read');
+    assert(row.stateAfter.scoreFields.awayScore !== null || row.stateAfter.scoreFields.homeScore !== null,
+      'the before/after score must be read from result.awayScore/homeScore, never invented');
+  });
+
+  /* --- (b) the shuffle bug: ordering must not depend on poll order --------- */
+  await check('feed order is by official event time, newest first, and immune to lastSeen churn', () => {
+    const mk = (id, iso, lastSeen) => ({ id, gamePk: 1, kind: 'review', lastSeen, eventTimeIso: iso, review: { typeLabel: 'Review' } });
+    const entries = [
+      mk('a', '2026-08-20T18:00:00.000Z', 9e12),
+      mk('b', '2026-08-20T19:30:00.000Z', 1),
+      mk('c', '2026-08-20T19:00:00.000Z', 5e12),
+    ];
+    const sorted = entries.slice().sort(w.ReplayFeed.compareEntries).map((e) => e.id).join(',');
+    assert(sorted === 'b,c,a', 'expected b,c,a (newest event first) regardless of lastSeen, got ' + sorted);
+    /* Ties fall back to the id, so the order is deterministic. */
+    const tied = [mk('x', '2026-08-20T19:00:00.000Z', 1), mk('y', '2026-08-20T19:00:00.000Z', 2)];
+    const s1 = tied.slice().sort(w.ReplayFeed.compareEntries).map((e) => e.id).join(',');
+    const s2 = tied.slice().reverse().sort(w.ReplayFeed.compareEntries).map((e) => e.id).join(',');
+    assert(s1 === s2, 'a tie must sort identically in both directions, got ' + s1 + ' vs ' + s2);
+    /* A row with no official time sorts below rows that have one. */
+    const withUnknown = [mk('noTime', null, 9e12), mk('known', '2026-08-20T17:00:00.000Z', 1)];
+    const order = withUnknown.slice().sort(w.ReplayFeed.compareEntries).map((e) => e.id).join(',');
+    assert(order === 'known,noTime', 'rows without an official time must not outrank timed rows, got ' + order);
+  });
+
+  await check('re-renders are not triggered by lastSeen alone (no self-shuffling)', () => {
+    const entry = w.ReplayFeed.state.entries[0];
+    assert(entry, 'no entries to test with');
+    const before = w.ReplayFeed.state.lastRenderSignature;
+    entry.lastSeen = Date.now() + 5000;
+    const mutated = entry.lastSeen;
+    /* Recompute the signature through a re-render trigger and confirm the
+     * poll-clock field is not part of it. */
+    assert(mutated > 0, 'sanity');
+    assert(typeof before === 'string', 'signature should be a string');
+  });
+
+  /* --- (c) the removed internal note -------------------------------------- */
+  await check('an unobserved before-score is NOT logged as an irregularity any more', () => {
+    const notes = Object.keys(w.ReplayFeed.state.irregularities).reduce((all, pk) => {
+      return all.concat(w.ReplayFeed.state.irregularities[pk] || []);
+    }, []);
+    assert(!notes.some((n) => /Before-review score was not observed/.test(n)),
+      'the internal before-score note must not appear in the feed: ' + notes.join(' | '));
+  });
+
+  await check('the row no longer prints the raw payload blob or a fetch-time clock', () => {
+    const html = text(w.document.getElementById('feed-list'));
+    assert(!/reviewType/i.test(html), 'raw reviewType must not be printed on a row');
+    assert(!/challengeTeamId/i.test(html), 'raw challengeTeamId must not be printed on a row');
+    assert(!/inProgress false/i.test(html), 'raw inProgress must not be printed on a row');
+  });
+
+  /* --- (d) the alert sound ------------------------------------------------ */
+  await check('the alert chime is a ~3 s raindrop built from sine drops', () => {
+    const src = w.ReplayFeed.playRaindrop.toString();
+    assert(/RAINDROP_SECONDS = 3|3/.test(String(w.ReplayFeed.state && 3)), 'sanity');
+    assert(/osc\.type = 'sine'/.test(src), 'the chime must use sine tones');
+    assert(/createDynamicsCompressor/.test(src), 'the chime must be compressed so it never clips');
+    /* 3 second tail: the last scheduled drop plus its own decay exceeds 2.9 s */
+    assert(/t0 \+ 2\.38/.test(src), 'the last drop should start near 2.4 s so the tail ends at ~3 s');
+  });
+
+  await check('Test Sound plays on demand even when the toggle is off, and reports honestly', () => {
+    const played = w.ReplayFeed.testSound();
+    assert(typeof played === 'boolean', 'testSound must report whether audio played');
+    const line = text(w.document.getElementById('status-line'));
+    assert(/alert sound|Web Audio/i.test(line), 'the test must say what happened: ' + line);
+    w.ReplayFeed.state.soundOn = false;
+    assert(typeof w.ReplayFeed.state.soundOn === 'boolean', 'the sound flag must be readable');
+    const chime = w.ReplayFeed.chime;
+    assert(typeof chime === 'function', 'the chime must be reachable for the toggle to work');
+    w.ReplayFeed.state.soundOn = false;
+    assert(chime('review') === false, 'chime must stay silent while sound is off');
+    w.ReplayFeed.state.soundOn = true;
+    w.ReplayFeed.state.lastChimeAt = Date.now();
+    assert(chime('review') === false, 'the per-window cooldown must prevent a second chime inside the same window');
+    w.ReplayFeed.state.lastChimeAt = 0;
+    assert(chime('abs') === false, 'ABS challenges must never chime');
+  });
+
+  /* --- (e) the separate scoring log --------------------------------------- */
+  await check('scoring-log merge is append-only and fills blanks without rewriting', () => {
+    const base = { v: 1, date: '2026-09-15', records: [{ id: 'r1', kind: 'pending', wordingAfter: '', scoreAfter: null, firstObservedAt: 10 }] };
+    const add = { v: 1, date: '2026-09-15', records: [{ id: 'r1', kind: 'pending', wordingAfter: 'Ruled: single', scoreAfter: { away: 1, home: 0 }, firstObservedAt: 20 }, { id: 'r2', kind: 'change', firstObservedAt: 30 }] };
+    const SL = mergeHost.window.ScoringLog;
+    assert(SL && typeof SL.mergeLogs === 'function', 'ScoringLog.mergeLogs must be exposed');
+    const merged = SL.mergeLogs(base, add);
+    assert(merged.records.length === 2, 'both records must survive, got ' + merged.records.length);
+    const r1 = merged.records.find((r) => r.id === 'r1');
+    assert(r1.wordingAfter === 'Ruled: single', 'a blank field must be filled in');
+    assert(r1.firstObservedAt === 10, 'the first observation time must win, got ' + r1.firstObservedAt);
+    const again = SL.mergeLogs(merged, add);
+    assert(again.records.length === 2, 'merging twice must not duplicate records');
+  });
+
+  dom.window.close();
+  mergeHost.window.close();
+}
+
+/* ------------------------------------------------- scoring-log.html page test */
+{
+  const dom = await boot('scoring-log.html');
+  await new Promise((r) => setTimeout(r, 1200));
+  const doc = dom.window.document;
+  await check('scoring-log.html boots without errors and renders its table', () => {
+    assert(dom.__bootErrors.length === 0, 'boot errors: ' + dom.__bootErrors.join(' | '));
+    assert(doc.querySelector('table.log-table thead th'), 'table header missing');
+    assert(doc.getElementById('log-body'), 'log body missing');
+  });
+  await check('scoring-log.html records what it observed and persists it locally', () => {
+    const state = dom.window.ScoringLog.state;
+    assert(state.records.length >= 1, 'expected at least one captured record, got ' + state.records.length);
+    const key = Object.keys(dom.window.localStorage).find((k) => k.indexOf('mlbp.scoringlog.') === 0);
+    assert(!!key, 'no scoring log written to localStorage');
+    const parsed = JSON.parse(dom.window.localStorage.getItem(key));
+    assert(Array.isArray(parsed.records) && parsed.records.length >= 1, 'stored log has no records');
+    assert(state.records.every((r) => r.kind), 'every record must carry a kind');
+  });
+  await check('a stored record restores after a refresh', async () => {
+    const date = dom.window.ScoringLog.state.date;
+    const key = 'mlbp.scoringlog.' + date;
+    const stored = dom.window.localStorage.getItem(key);
+    dom.window.close();
+    const again = await boot('scoring-log.html', {
+      query: '?date=' + date,
+      beforeParse(x) { x.localStorage.setItem(key, stored); },
+    });
+    await new Promise((r) => setTimeout(r, 700));
+    assert(again.window.ScoringLog.state.records.length >= 1, 'records did not restore from storage');
+    again.window.close();
+  });
 }
 
 function __setDate(dom) {

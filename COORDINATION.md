@@ -1747,3 +1747,75 @@ same thing, and its PR #24 merged after PR #23. Nothing was lost and nothing was
 - **Upcoming game days:** the site is 100% static and fetches live data client-side from the keyless, CORS-enabled MLB StatsAPI, so it renders any future date's scoreboard / replay feed directly from the browser — no backend or API key required. `server.mjs` is an optional shared feed-log/SSE backend the client uses only as a fallback (absent on static Pages).
 - **Flagged irregularities:** none new. `flagged.html` intentionally retains LIVPBP provenance citations (P3 decision) — external links to the source site, not functional breaks. Live MLB API parity was confirmed by the upstream session via page-fetch; this sandbox's outbound is limited to GitHub/npm/pypi, so it cannot reach `statsapi.mlb.com` directly (the site itself calls the API from the browser).
 - **Published via PR #7** from `arena/8e7e829e-pbp1`; Pages remains `built` (verified via Pages API after merge).
+
+---
+
+# §5 — Session `arena/152e4009-pbp1` (2026-12-09) — feed ordering, official event times, alert sound, separate official scoring log
+
+**Session ID:** `152e4009` · **Branch:** `arena/152e4009-pbp1` (fixed by Arena; from `main` @ `31d9efc`) ·
+**Claim window:** 2026-12-09.
+
+F-001 still applies: Arena pins a session to one branch and forbids creating or pushing any other, so the
+brief's `session-<id>/<task>` branch rule cannot be followed literally. All work is committed to
+`arena/152e4009-pbp1` and integrated by a pull request into `main`. This section is the claim **and** the
+completion record: the board was read in full at the start of the session, no open claim on the files below
+existed (`C-1…C-10`, `P1…P7`, `AF-*`, `G-*`, `R2-*`, `S1f-*`, `RR-05` are all closed or `needs review`, which
+does not block), and nothing else was claiming work while this session ran.
+
+## Task board (`152e4009`)
+
+| ID | Task (from the request) | Status | Session | File scope | Sources / verification |
+|---|---|---|---|---|---|
+| N-1 | Events “jumping all over” the feed: sort by the **official event time**, newest first, with a deterministic tie-break, so poll order cannot reorder rows | **done** | `152e4009` | `assets/js/reviews-feed.js` | `about.startTime`/`about.endTime`, `playEvents[i].startTime` — [game/824474/playByPlay](https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime) |
+| N-2 | Show the **timestamp of the event**, not of the fetch | **done** | `152e4009` | `assets/js/reviews.js`, `assets/js/api.js`, `assets/js/reviews-feed.js` | same capture; field label printed with every time |
+| N-3 | Remove the internal “Official payload …” blob and the “Before-review score was not observed for …” note from the tracker | **done** | `152e4009` | `assets/js/reviews-feed.js` | replaced by the registry’s official wording: [GET /api/v1/gameStatus](https://statsapi.mlb.com/api/v1/gameStatus) |
+| N-4 | Official wording for a review type (`MC` → “Manager challenge: Force play”) instead of a raw code | **done** | `152e4009` | `assets/js/reviews.js`, `assets/js/reviews-feed.js` | [GET /api/v1/gameStatus](https://statsapi.mlb.com/api/v1/gameStatus) |
+| N-5 | Latency: per-game poll loops, incremental `diffPatch` polling carrying MLB’s own timecode, 250 ms cadence for games in review | **done** | `152e4009` | `assets/js/api.js`, `assets/js/reviews-feed.js` | [feed/live/diffPatch](https://statsapi.mlb.com/api/v1.1/game/824474/feed/live/diffPatch?startTimecode=20260820_193000) — `metaData{wait,timeStamp}` |
+| N-6 | Pleasant ~3 s raindrop alert sound, on/off toggle, and a **Test Sound** button; every tracked event audible | **done** | `152e4009` | `assets/js/reviews-feed.js`, `reviews.html`, `assets/css/style.css` | Web Audio synthesis; construction covered by `tools/smoke-test.mjs` §14 |
+| N-7 | Capture official live state (score, outs, count, batter, pitcher, inning) with every event, time-stamped to the second, “not published” when absent | **done** | `152e4009` | `assets/js/reviews.js`, `assets/js/reviews-feed.js` | [game/824474/playByPlay](https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,inning,halfInning,result,eventType,awayScore,homeScore,isOut,count,balls,strikes,outs,matchup,batter,pitcher) |
+| N-8 | Separate, persistent **Official Scoring Log** page for pending rulings and scoring changes; independent of the alert system; persists through refreshes | **done** | `152e4009` | `scoring-log.html`, `assets/js/scoring-log.js`, `server.mjs`, `assets/css/style.css` | codes from [GET /api/v1/eventTypes](https://statsapi.mlb.com/api/v1/eventTypes); server store `/api/scoring-log` |
+| N-9 | Flags/verification for this pass | **done** | `152e4009` | `flagged.html` (§17), `docs/feed-ordering-and-scoring-log-2026-12-09.md` | every row links an official or first-party source; unverifiable items left blank |
+| N-10 | Integration: PR → `main`, merge, confirm Pages, record here | **done** | `152e4009` | `COORDINATION.md` | see the integration record below |
+
+## Verification performed (2026-12-09, all on the combined tree)
+
+| Check | Command | Result |
+|---|---|---|
+| Full DOM/unit harness | `npm test` (`tools/smoke-test.mjs`) | **80 passed, 0 failed** (64 pre-existing + 16 new in §14) |
+| Syntax, link, contract, jsdom render | `node tests/run-all.mjs` | **ALL PASSED** (60 local refs, 12 bindings, 47/47 jsdom) |
+| Server contract + new store | `node tools/restoration-check.mjs` | **ALL CHECKS PASSED**, including the new `/api/scoring-log` round-trip, append-only merge, and the proof that the scoring log never writes into the alert-feed store |
+| Props provenance | `node tests/props-provenance-test.mjs` | **5 passed, 0 failed** |
+| Fixtures updated from official captures | `tests/fixtures/feed-824638-review.json`, `tests/fixtures/gamestatus.json` | `about.startTime/endTime` for plays 46 & 65 and the `MC` registry row added verbatim, each noted in the fixture’s `_provenance` |
+| Every row of `flagged.html` §17 carries a source link | mechanical audit of the section | 17 rows, **0 unsourced** |
+
+## Sources used (official / primary only)
+
+- MLB StatsAPI play timestamps and review details:
+  <https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime,isComplete,hasReview,reviewDetails,reviewType,isOverturned,inProgress,challengeTeamId,result,eventType,description>
+- Per-pitch timestamps: <https://statsapi.mlb.com/api/v1/game/824960/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime,playEvents,index,isPitch,startTime,endTime,reviewDetails,reviewType,inProgress,isOverturned,challengeTeamId,result,eventType>
+- Official review-code wording: <https://statsapi.mlb.com/api/v1/gameStatus>
+- Official pending-ruling event codes: <https://statsapi.mlb.com/api/v1/eventTypes>
+- Incremental live feed metadata: <https://statsapi.mlb.com/api/v1.1/game/824474/feed/live/diffPatch?startTimecode=20260820_193000>
+  and <https://statsapi.mlb.com/api/v1.1/game/824474/feed/live?fields=metaData,wait,timeStamp,gameData,status,detailedState,statusCode>
+- MLB’s own scoring-change policy: <https://www.mlb.com/official-information/scoring-changes>
+
+## Irregularities / unverified, logged on `flagged.html` §17
+
+- **U17-1** Whether `diffPatch` returns only changed plays could not be settled from this sandbox; the app is
+  written so that either answer is safe (every diff is merged into the plays already observed, and an
+  unusable diff triggers a full re-read).
+- **U17-2** The payload publishes **no** timestamp for an official scoring change itself. The log shows the
+  play’s official time and, separately and labelled, when the change was first observed.
+- **U17-3** The brief’s own example (`823088:66:p:MC`) was not re-fetched, so its values are not asserted; the
+  note it refers to has been removed from the app.
+- **U17-4** No latency measurement was made — this sandbox cannot complete a TLS request to
+  `statsapi.mlb.com` from a script, so no speed figure is claimed.
+- **U17-5** The sound itself cannot be judged here; the **🔔 Test Sound** button is the check.
+- **U17-6** On GitHub Pages the scoring log persists in the browser’s `localStorage`; the shared server store
+  only exists when the site is run with `npm run serve`.
+
+## Log
+
+- 2026-12-09 — `152e4009`: read the board, confirmed no overlapping open claim, and worked only inside the
+  scope above. N-1…N-9 implemented and verified; results recorded in the tables above and on `flagged.html` §17.
+- 2026-12-09 — `152e4009`: integration — see the record below.

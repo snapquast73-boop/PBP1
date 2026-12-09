@@ -19,7 +19,7 @@ let failures = 0;
 const ok = (cond, msg) => { console.log((cond ? 'PASS' : 'FAIL') + ' ' + msg); if (!cond) failures += 1; };
 
 // 1. local references
-const pages = ['index.html', 'game.html', 'reviews.html', '404.html', 'flagged.html'];
+const pages = ['index.html', 'game.html', 'reviews.html', 'scoring-log.html', '404.html', 'flagged.html'];
 const refs = new Set();
 for (const page of pages) {
   const html = fs.readFileSync(path.join(ROOT, page), 'utf8');
@@ -64,12 +64,35 @@ try {
   ok(post.status === 200 && JSON.parse(post.body).ok === true, 'server: POST /api/feed-log');
   const get = await req('GET', '/api/feed-log?date=2024-06-01');
   ok(get.status === 200 && JSON.parse(get.body).date === '2024-06-01', 'server: GET /api/feed-log round-trip');
-  for (const p of ['/', '/index.html', '/game.html', '/reviews.html', '/flagged.html',
+  for (const p of ['/', '/index.html', '/game.html', '/reviews.html', '/scoring-log.html', '/flagged.html',
                    '/assets/css/style.css', '/assets/js/api.js', '/assets/js/game.js',
-                   '/assets/js/scoreboard.js', '/assets/js/reviews-feed.js']) {
+                   '/assets/js/scoreboard.js', '/assets/js/reviews-feed.js', '/assets/js/scoring-log.js']) {
     const res = await req('GET', p);
     ok(res.status === 200 && res.body.length > 0, `server: GET ${p} -> 200`);
   }
+  /* the scoring log is a separate store: same contract, own key namespace, and
+   * appending must not touch the alert feed's store */
+  const slPost = await req('POST', '/api/scoring-log', JSON.stringify({
+    v: 1, date: '2024-06-02',
+    records: [{ id: '1:1:pending', kind: 'pending', gamePk: 1, wordingBefore: 'Official Scorer Ruling Pending', firstObservedAt: 10 }],
+  }));
+  ok(slPost.status === 200 && JSON.parse(slPost.body).ok === true, 'server: POST /api/scoring-log');
+  const slGet = await req('GET', '/api/scoring-log?date=2024-06-02');
+  const slBody = JSON.parse(slGet.body);
+  ok(slGet.status === 200 && Array.isArray(slBody.records) && slBody.records.length === 1, 'server: GET /api/scoring-log round-trip');
+  const slRePost = await req('POST', '/api/scoring-log', JSON.stringify({
+    v: 1, date: '2024-06-02',
+    records: [{ id: '1:1:pending', kind: 'pending', gamePk: 1, wordingAfter: 'Ruled: single', firstObservedAt: 20 }],
+  }));
+  ok(slRePost.status === 200, 'server: POST /api/scoring-log (second write)');
+  const slAfter = JSON.parse((await req('GET', '/api/scoring-log?date=2024-06-02')).body);
+  const rec = slAfter.records[0];
+  ok(slAfter.records.length === 1 && rec.wordingBefore === 'Official Scorer Ruling Pending' && rec.wordingAfter === 'Ruled: single',
+    'server: scoring-log records are append-only (first wording kept, blank filled)');
+  ok(rec.firstObservedAt === 10, 'server: scoring-log keeps the first observation time');
+  const feedStillEmpty = JSON.parse((await req('GET', '/api/feed-log?date=2024-06-02')).body);
+  ok(Array.isArray(feedStillEmpty.entries) && feedStillEmpty.entries.length === 0,
+    'server: the scoring log never writes into the alert feed store');
   const dotRes = await req('GET', '/.git/HEAD');
   ok(dotRes.status === 403, 'server: GET /.git/HEAD -> 403');
   const zeroMergeA = await req('POST', '/api/feed-log', JSON.stringify({

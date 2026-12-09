@@ -36,8 +36,10 @@
     </div>
     <div id="date-label" class="date-label"></div>
     <div class="feed-controls">
-      <button id="sound-toggle-btn" class="btn btn-ghost" title="Toggle alert sound — a gentle raindrop chime for new challenges/reviews/boundary calls, official-scorer pending rulings and official scoring changes (not ABS), and the same chime whenever an active review could remove a run already on the scoreboard">🔇 Sound Off</button>
+      <button id="sound-toggle-btn" class="btn btn-ghost" title="Toggle the alert sound — a ~3 second raindrop chime that plays for every event that appears in this feed (challenges, umpire reviews, boundary calls, official-scorer pending rulings and official scoring changes), and again whenever an active review could remove a run already on the scoreboard. ABS pitch challenges stay silent.">🔇 Sound Off</button>
+      <button id="sound-test-btn" class="btn btn-ghost" title="Play the alert sound now, exactly as an event would — use it to check the alert system works without waiting for a game">🔔 Test Sound (sound is off)</button>
       <button id="notify-toggle-btn" class="btn btn-ghost" title="Toggle desktop notifications for run-at-risk reviews — a popup the moment an active review could take a run off the scoreboard">⚪ Run Alerts Off</button>
+      <a class="btn btn-ghost" href="scoring-log.html" title="Separate, persistent official-scoring log — pending rulings and scoring changes, kept across refreshes">📝 Official Scoring Log</a>
       <button id="refresh-btn" class="btn">Refresh</button>
       <span class="countdown" id="countdown" title="Seconds until the next poll"></span>
       <div class="live-pill" title="Polling the MLB StatsAPI">
@@ -84,6 +86,18 @@
       more scoring movements to the very event under review, so an overturn could take those runs
       back off the scoreboard. Unrelated runs from earlier in the same plate appearance (a steal of
       home, a wild pitch) are excluded, and whether replay actually removes a run is never predicted.
+      <strong>Times.</strong> Every row shows the <strong>official time of the event</strong>, taken from the
+      payload itself — <code>playEvents[i].startTime</code> for a review attached to one pitch, and
+      <code>about.endTime</code> (the end of the reviewed play) for a play-level review such as a manager
+      challenge — labelled with which field it came from and shown to the second in your local zone.
+      The feed used to print the time of its own last poll; that is gone, and a row whose payload carries
+      no timestamp says “not published” rather than borrowing a clock.
+      <strong>Order.</strong> Rows are sorted by that official event time, newest first, with the entry id as
+      a fixed tie-break. Order therefore never depends on which game's response arrived first or on how
+      long a review has been open, so rows no longer move up and down the list on their own.
+      <strong>Official state.</strong> Each row also shows the official live state captured with the event —
+      score, outs, count, batter, pitcher and inning — read straight from the payload; a field the payload
+      does not publish is shown as “not published”.
       <strong>Official scoring changes</strong> (a hit reclassified as an error or vice versa, a
       single changed to a double or back, a base hit changed to a fielder's choice + error, an out
       changed to a hit, and so on) are tracked in the ✏️ Scoring Changes tab and in the All feed by
@@ -101,7 +115,13 @@
       finals are re-scanned for 30 minutes after they end (at most every 30 seconds) to catch
       rulings published after the game. Payload edits without a reclassification (description /
       RBI / score only) and plays that vanish from the payload are flagged as irregularities for
-      review, never corrected or hidden.
+      review, never corrected or hidden. Pending official-scorer rulings and scoring changes are also
+      kept, separately from this feed and on their own poll, in the
+      <a href="scoring-log.html">📝 Official Scoring Log</a>, which persists across refreshes.
+      <strong>Alert sound.</strong> The 🔔 Sound toggle arms a ~3 second raindrop chime — soft sine drops
+      with long decays in a pentatonic cluster, compressed so it never clips — which plays once for each
+      new event in this feed. <strong>Test Sound</strong> plays it on demand so the alert path can be
+      checked without waiting for a game.
       Every tracked entry is also logged to this browser (one log per date, newest seven dates
       kept, 500 most-recent rows) so a refresh or a later visit restores the feed rows, the
       scoring baselines and the flagged irregularities before the first scan runs; the log holds

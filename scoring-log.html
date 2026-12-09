@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MLB Live PBP — Official Scoring Log</title>
+  <meta name="description" content="A persistent, separate log of official-scorer pending rulings (at-bats not yet scored) and official scoring changes for every MLB game, captured live from the public MLB StatsAPI and kept across page refreshes.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%23fff' stroke='%23e03131' stroke-width='6'/%3E%3Cpath d='M50 4 A46 46 0 0 1 96 50 M50 96 A46 46 0 0 1 4 50 M4 50 A46 46 0 0 1 50 4 M96 50 A46 46 0 0 1 50 96' stroke='%23e03131' stroke-width='2.5' fill='none'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://statsapi.mlb.com" crossorigin>
+  <link rel="dns-prefetch" href="https://statsapi.mlb.com">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body class="page-scoring-log">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-ball">⚾</span>
+      <span>MLB Live PBP</span>
+      <span class="brand-sub">official scoring log</span>
+    </div>
+    <a class="btn btn-ghost" href="index.html">← Scoreboard</a>
+    <a class="btn btn-feed" href="reviews.html" title="Live replay review feed for every game">🚨 Replay Feed</a>
+    <div class="date-nav">
+      <button class="btn btn-ghost" onclick="ScoringLog.prevDay()" title="Previous day">←</button>
+      <input type="date" id="date-picker" onchange="ScoringLog.pickDate()" aria-label="Game date">
+      <button class="btn btn-ghost" onclick="ScoringLog.nextDay()" title="Next day">→</button>
+      <button class="btn" onclick="ScoringLog.today()">Today</button>
+    </div>
+    <div id="date-label" class="date-label"></div>
+    <div class="feed-controls">
+      <button id="refresh-btn" class="btn">Refresh</button>
+      <span class="countdown" id="countdown" title="Seconds until the next log scan"></span>
+    </div>
+  </header>
+
+  <main class="reviews-main">
+    <section class="log-intro panel">
+      <h1>Official scoring log</h1>
+      <p class="log-lede">
+        Two kinds of official-scorer event are recorded here, separately from the alert feed, so that nothing
+        here can slow an alert down:
+      </p>
+      <ul class="log-legend">
+        <li>
+          <b>📝 Official Scorer Ruling Pending</b> — an at-bat that has <b>not been scored yet</b>. The play's
+          event type is <code>os_ruling_pending_primary</code> or <code>os_ruling_pending_prior</code>, the
+          API's own code, description “Official Scorer Ruling Pending”
+          (<a href="https://statsapi.mlb.com/api/v1/eventTypes" target="_blank" rel="noopener">GET /api/v1/eventTypes</a>).
+        </li>
+        <li>
+          <b>✏️ Official Scoring Change</b> — the official scorer (or Elias, or a club/player review) changed
+          the outcome of a completed play: a hit charged as an error, an error charged as a hit, a single
+          changed to a double, an out changed to a hit, and so on. The StatsAPI publishes no marker for these,
+          so each completed play's official classification (<code>result.eventType</code>,
+          <code>result.isOut</code>, <code>count.outs</code>) is compared between observations and both the
+          wording seen before and the wording in force after are stored.
+        </li>
+      </ul>
+      <p class="log-note">
+        <b>Times.</b> Every row shows the <b>official time of the play</b> — taken from the payload's own
+        <code>about.endTime</code> / <code>playEvents[i].startTime</code> — and, separately, the moment this
+        browser first observed the record. The API publishes no timestamp for a scoring change itself, so that
+        second column is the only honest clock for “when the change appeared”; it is labelled as such and is
+        never presented as the time of the play. Where the payload has no timestamp the cell says
+        <span class="state-missing">not published</span>.
+      </p>
+      <p class="log-note">
+        <b>Keeping it.</b> Records are written to this browser's storage under a key of their own
+        (<code>mlbp.scoringlog.&lt;date&gt;</code>, the newest 14 dates kept) and are merged, never overwritten,
+        when the page loads again — so a refresh restores them. When the site is served by the included
+        <code>server.mjs</code> they are also posted to the shared store, which makes them visible in every
+        browser and survives a cleared cache. Records are append-only: an existing id is filled in, never
+        rewritten or removed.
+      </p>
+      <p class="log-note log-note-flag">
+        <b>Sourcing.</b> Every value in the table below is copied from the official payload; a value the
+        payload does not publish is shown as <span class="state-missing">not published</span> and never
+        inferred. Each row links to the exact StatsAPI response it came from. Wording of the review-type codes
+        comes from the API's registry, <a href="https://statsapi.mlb.com/api/v1/gameStatus" target="_blank" rel="noopener">GET /api/v1/gameStatus</a>.
+      </p>
+    </section>
+
+    <nav id="log-tabs" class="tabs" aria-label="Filter log">
+      <button class="tab-btn tab-on" data-filter="all">All records</button>
+      <button class="tab-btn" data-filter="pending">📝 Ruling pending</button>
+      <button class="tab-btn" data-filter="change">✏️ Scoring changes</button>
+      <button class="tab-btn" data-filter="notes">⚠️ Payload notes</button>
+    </nav>
+
+    <section class="panel log-panel">
+      <div id="log-counts" class="log-counts"></div>
+      <div class="log-table-wrap">
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th>Record</th>
+              <th>Game · inning</th>
+              <th>Official time of the play</th>
+              <th>Official wording before</th>
+              <th>Official wording after</th>
+              <th>Score before</th>
+              <th>Score after</th>
+              <th>Outs</th>
+              <th>Batter</th>
+              <th>First observed here</th>
+              <th>Source</th>
+            </tr>
+          </thead>
+          <tbody id="log-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div id="status-line" class="status-line"></div>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      Unofficial fan project. Data via the public MLB StatsAPI
+      (<a href="https://statsapi.mlb.com" target="_blank" rel="noopener">statsapi.mlb.com</a>).
+      Not affiliated with MLB or MLB Advanced Media.
+      <a href="flagged.html">⚑ Flagged for Review</a>
+    </p>
+  </footer>
+
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/reviews.js"></script>
+  <script src="assets/js/scoring-log.js"></script>
+</body>
+</html>

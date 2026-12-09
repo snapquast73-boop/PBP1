@@ -195,6 +195,107 @@
     return 'Unknown';
   }
 
+  /* -------------------------------------------------- official wording/times */
+
+  /* Official registry wording for the review code, exactly as GET
+   * /api/v1/gameStatus prints it (`detailedState`, e.g. MC → "Manager challenge:
+   * Force play" — read live 2026-12-09).  Returns '' when the registry has not
+   * loaded and the code is unknown, so the UI shows nothing rather than prose
+   * of our own invention. */
+  function officialWording(code) {
+    var clean = String(code || '').toUpperCase();
+    if (!clean) return '';
+    var row = registryByCode && registryByCode[clean];
+    return (row && row.detailedState) || '';
+  }
+
+  /* The official live-state fields the alert system reports, each one read
+   * straight from the payload and each one time-stamped by the payload itself
+   * (`about.startTime`/`endTime`, `playEvents[i].startTime`). */
+  function stateFieldsOf(play, eventIndex) {
+    var about = (play && play.about) || {};
+    var res = (play && play.result) || {};
+    var count = (play && play.count) || {};
+    var events = (play && play.playEvents) || [];
+    var ev = (typeof eventIndex === 'number' && eventIndex >= 0) ? events[eventIndex] : null;
+    var before = countBefore(events, eventIndex);
+    var after = countAfter(events, eventIndex);
+    return {
+      score: scoreOf(play, null),
+      outs: typeof count.outs === 'number' ? count.outs : null,
+      balls: after ? after.balls : null,
+      strikes: after ? after.strikes : null,
+      countBefore: before,
+      countAfter: after,
+      batter: (play && play.matchup && play.matchup.batter && play.matchup.batter.fullName) || '',
+      batterId: (play && play.matchup && play.matchup.batter && play.matchup.batter.id) || null,
+      pitcher: (play && play.matchup && play.matchup.pitcher && play.matchup.pitcher.fullName) || '',
+      pitcherId: (play && play.matchup && play.matchup.pitcher && play.matchup.pitcher.id) || null,
+      inningLabel: halfInningLabel(play),
+      eventType: res.eventType || '',
+      eventDescription: (ev && ev.details && ev.details.description) || '',
+      eventCall: (ev && ev.details && ev.details.call && ev.details.call.description) || '',
+      playStartTime: about.startTime || null,
+      playEndTime: about.endTime || null,
+      eventStartTime: (ev && ev.startTime) || null,
+      eventEndTime: (ev && ev.endTime) || null,
+    };
+  }
+
+  /* THE EVENT TIME — never the time we fetched the page.
+   *
+   * For a review attached to one pitch/event (ABS pitch challenges, a review on
+   * a single playEvent) that event's own official `startTime` is used, because
+   * it is the moment the event the review is about actually happened.
+   * Otherwise (play-level reviews such as manager challenges, and submitted
+   * scorer rulings) the play's official `about.endTime` is used — the moment
+   * the play being reviewed ended, which is the instant a challenge can be
+   * lodged.  When the payload carries neither, `time` is null and the UI says
+   * "not published" instead of substituting a local clock reading.
+   *
+   * Sources (read 2026-12-09): about.startTime/endTime and
+   * playEvents[].startTime/endTime are real fields —
+   * https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime
+   * (play 65, the MI challenge: about.endTime "2026-08-20T19:03:34.950Z"). */
+  function eventTimeOf(play, eventIndex) {
+    var about = (play && play.about) || {};
+    var events = (play && play.playEvents) || [];
+    var ev = (typeof eventIndex === 'number' && eventIndex >= 0) ? events[eventIndex] : null;
+    if (ev && ev.startTime) {
+      return { iso: ev.startTime, basis: 'event start', field: 'playEvents[' + eventIndex + '].startTime' };
+    }
+    if (about.endTime) {
+      return { iso: about.endTime, basis: 'play end', field: 'about.endTime' };
+    }
+    if (about.startTime) {
+      return { iso: about.startTime, basis: 'play start', field: 'about.startTime' };
+    }
+    return { iso: null, basis: '', field: '' };
+  }
+
+  function eventTimeMs(iso) {
+    if (!iso) return null;
+    var ms = Date.parse(iso);
+    return isNaN(ms) ? null : ms;
+  }
+
+  /* The official, human-readable description of what the review was about.
+   * Prefers the reviewed event's own description, then the play description.
+   * This is the API's wording verbatim — nothing is rewritten. */
+  function officialWordingOf(play, eventIndex, code) {
+    var events = (play && play.playEvents) || [];
+    var ev = (typeof eventIndex === 'number' && eventIndex >= 0) ? events[eventIndex] : null;
+    var eventDescription = (ev && ev.details && ev.details.description) || '';
+    var playDescription = (play && play.result && play.result.description) || '';
+    return {
+      reviewTypeWording: officialWording(code),
+      eventDescription: eventDescription,
+      playDescription: playDescription,
+      descriptionUsed: eventDescription || playDescription,
+      source: 'GET /api/v1/gameStatus (reviewType wording) · result.description / playEvents[].details.description',
+    };
+  }
+
   function countBefore(playEvents, index) {
     if (!playEvents || index <= 0) return { balls: 0, strikes: 0 };
     var prev = playEvents[index - 1];
@@ -327,6 +428,11 @@
           }
         }
 
+        /* Official wording for the code, the reviewed event's own description,
+         * and the official time the event/play happened (never `Date.now()`). */
+        var wording = officialWordingOf(play, absIndex, code);
+        var eventTime = eventTimeOf(play, absIndex);
+
         out.push({
           id: key,
           gamePk: gamePk,
@@ -365,6 +471,11 @@
           possibleScore: possible,
           runsAtRisk: runs,
           runsAtRiskCount: runs.length,
+          /* Official event time (see eventTimeOf): never the local fetch time. */
+          eventTime: eventTime,
+          eventTimeMs: eventTimeMs(eventTime.iso),
+          state: stateFieldsOf(play, absIndex),
+          wording: wording,
           absPitchNumber: absIndex === null ? null : pitchNumberOf(events, absIndex),
           absCountBefore: absIndex === null ? null : countBefore(events, absIndex),
           absCountAfter: absIndex === null ? null : countAfter(events, absIndex),
@@ -419,6 +530,10 @@
             possibleScore: null,
             runsAtRisk: [],
             runsAtRiskCount: 0,
+            eventTime: eventTimeOf(play, null),
+            eventTimeMs: eventTimeMs(eventTimeOf(play, null).iso),
+            state: stateFieldsOf(play, null),
+            wording: officialWordingOf(play, null, ''),
             absPitchNumber: null,
             absCountBefore: null,
             absCountAfter: null,
@@ -445,20 +560,52 @@
 
   function pendingRulings(plays, meta) {
     var rows = [];
-    (plays || []).forEach(function (play) {
+    var all = plays || [];
+    var byIndex = Object.create(null);
+    all.forEach(function (p) {
+      if (p && p.about && p.about.atBatIndex !== undefined) byIndex[Number(p.about.atBatIndex)] = p;
+    });
+    all.forEach(function (play) {
       if (!isPendingRuling(play)) return;
       var about = play.about || {};
       var res = play.result || {};
+      var atBatIndex = Number(about.atBatIndex);
+      var events = play.playEvents || [];
+      /* The event that triggered the ruling: prefer the official playIndex of a
+       * scoring movement, else the last pitch/action of the play. */
+      var triggerIndex = null;
+      (play.runners || []).some(function (r) {
+        var d = r && r.details;
+        if (d && typeof d.playIndex === 'number' && isFinite(d.playIndex)) {
+          triggerIndex = Number(d.playIndex);
+          return true;
+        }
+        return false;
+      });
+      if (triggerIndex === null && events.length) triggerIndex = events.length - 1;
+      var time = eventTimeOf(play, triggerIndex);
+      var state = stateFieldsOf(play, triggerIndex);
+      /* Observed state before this ruling: the previous play's official score
+       * (result.awayScore/homeScore is the score after the play), falling back
+       * to the previous play's `about.endTime`.  When there is no earlier play
+       * the field stays null — never 0-0 by assumption. */
+      var prev = atBatIndex > 0 ? byIndex[atBatIndex - 1] : null;
+      var prevScore = prev ? scoreOf(prev, null) : null;
       rows.push({
-        id: (meta && meta.gamePk) + ':' + about.atBatIndex + ':pending',
+        id: (meta && meta.gamePk) + ':' + atBatIndex + ':pending',
         gamePk: meta && meta.gamePk,
-        atBatIndex: Number(about.atBatIndex),
+        atBatIndex: atBatIndex,
         inningLabel: halfInningLabel(play),
         eventType: res.eventType,
         description: res.description || '',
         batter: (play.matchup && play.matchup.batter && play.matchup.batter.fullName) || '',
         pitcher: (play.matchup && play.matchup.pitcher && play.matchup.pitcher.fullName) || '',
         score: scoreOf(play, meta && meta.feed),
+        stateBefore: prevScore ? { score: prevScore, basis: 'previous play result.awayScore/homeScore (atBatIndex ' + (atBatIndex - 1) + ')' } : null,
+        stateAfter: { score: scoreOf(play, null), basis: 'result.awayScore/homeScore', scoreFields: { awayScore: typeof res.awayScore === 'number' ? res.awayScore : null, homeScore: typeof res.homeScore === 'number' ? res.homeScore : null } },
+        state: state,
+        eventTime: time,
+        eventTimeMs: eventTimeMs(time.iso),
         teams: (meta && meta.teams) || null,
         source: 'GET /api/v1/eventTypes — os_ruling_pending_primary / os_ruling_pending_prior (' +
           (res.eventType === PENDING_RULING_TYPES[0] ? 'primary' : 'prior') + ')',
@@ -493,16 +640,31 @@
       errors: errors,
       inningLabel: halfInningLabel(play),
       batter: (play.matchup && play.matchup.batter && play.matchup.batter.fullName) || '',
+      /* Official wording and official times of the play, so a scoring change is
+       * reported with the payload's own description and the moment the play
+       * happened — never the moment this page polled for it. */
+      eventTypeWording: '',
+      playStartTime: about.startTime || null,
+      playEndTime: about.endTime || null,
+      observedAt: null,
     };
   }
 
-  /* Snapshot of every completed play's official classification, keyed by atBatIndex. */
+  /* Snapshot of every completed play's official classification, keyed by atBatIndex.
+   *
+   * `observedAt` is recorded because the StatsAPI publishes NO timestamp for an
+   * official scoring change: the only moment the site can honestly report for a
+   * change is the poll that first saw it.  The play's own official start/end
+   * times are carried alongside so a row can always show when the PLAY happened
+   * as well as when the change was first observed. */
   function snapshotPlays(plays, previous) {
     var map = Object.create(null);
+    var nowMs = Date.now();
     (plays || []).forEach(function (play) {
       var about = (play && play.about) || {};
       if (about.isComplete !== true) return;
       var c = classificationOf(play);
+      c.observedAt = nowMs;
       map[c.atBatIndex] = c;
     });
     return map;
@@ -535,7 +697,15 @@
           batter: after.batter,
           from: before,
           to: after,
-          scoreAfter: { away: after.awayScore, home: after.homeScore },
+          scoreAfter: {
+            away: after.awayScore,
+            home: after.homeScore,
+          },
+          scoreBefore: { away: before.awayScore, home: before.homeScore },
+          /* The change itself has no official timestamp; the play it changes
+           * does.  Both are reported, labelled, never conflated. */
+          playEndTime: after.playEndTime,
+          firstObservedAt: after.observedAt,
           attribution: 'Official scorer / Elias / club review — see mlb.com/official-information/scoring-changes',
         });
       } else if (before.description !== after.description || before.rbi !== after.rbi ||
@@ -676,6 +846,10 @@
     loadRegistry: loadRegistry,
     describe: describe,
     statusReview: statusReview,
+    officialWording: officialWording,
+    eventTimeOf: eventTimeOf,
+    eventTimeMs: eventTimeMs,
+    stateFieldsOf: stateFieldsOf,
     playsOf: playsOf,
     runsForEvent: runsForEvent,
     runsScoredInPlay: runsScoredInPlay,

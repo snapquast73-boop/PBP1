@@ -57,6 +57,37 @@ Re-fetched from official MLB sources in this pass — full log with every reques
 4. The hit forecast is a transparent estimate by this project, not an MLB figure (R3-4, R3-5).
 5. On GitHub Pages the feed log is browser-local; the shared log needs `node server.mjs` (R3-7).
 
+## 2026-12-09 pass — feed ordering, official event times, alert sound, scoring log
+
+Full detail, with the official source link for every value, is in
+[`docs/feed-ordering-and-scoring-log-2026-12-09.md`](docs/feed-ordering-and-scoring-log-2026-12-09.md) and on
+[`flagged.html`](flagged.html) §17.
+
+- **Rows no longer move.** The Replay Feed sorts by the **official time of the event** — `playEvents[i].startTime`
+  for a pitch-level review, `about.endTime` for a play-level one — newest first, with the entry id as a fixed
+  tie-break. It used to sort by the last poll that mentioned a row, which is why rows climbed the list on their
+  own. Each row now shows that official timestamp, labelled with the field it came from; a row whose payload has
+  no timestamp says *not published* instead of borrowing the clock.
+- **Latency.** Each live game polls on its own loop (no more batched sweep where every game waits for the
+  slowest), incrementally via `/feed/live/diffPatch` while carrying MLB's own `metaData.timeStamp` forward and
+  honouring its `wait` hint. A game whose official status is a review code is polled at 250 ms.
+- **Tracker cleanup.** The raw `reviewType · inProgress · isOverturned · challengeTeamId` blob and the internal
+  “Before-review score was not observed …” note are gone; the row prints the registry's official wording instead
+  (`MC` → “Manager challenge: Force play”).
+- **Alert sound.** A ~3 second raindrop chime (sine drops, falling pitch, pentatonic notes, low-pass + short
+  delays, gentle compression), with a Sound on/off toggle and a **🔔 Test Sound** button on the Replay Feed.
+- **Official state.** Every row carries the official score, outs, count, batter, pitcher and inning captured
+  with the event.
+- **📝 Official Scoring Log** (new page, `scoring-log.html`). Pending rulings (`os_ruling_pending_primary` /
+  `_prior`) and official scoring changes, records append-only, persisted in `localStorage` across refreshes and
+  in a shared store of its own (`/api/scoring-log`) when the optional server runs. It has its own poll loop, so
+  it cannot slow an alert.
+
+**Unverified and flagged** (§17 U17-1…U17-6): whether `diffPatch` returns only changed plays (the client is
+written so either answer is safe), that no official timestamp exists for a scoring change itself, that no
+latency figure was measured here, and that the sound itself can only be judged by ear with the Test button.
+
+
 ## Running it
 
 ```bash
@@ -379,6 +410,7 @@ for archived games the request is scoped to the feed's game season.
 ├── index.html                 # Scoreboard page (all games for a date; ?date=YYYY-MM-DD)
 ├── game.html                  # Game page (?gamePk=<id>)
 ├── reviews.html               # All-games Replay Feed (?date=YYYY-MM-DD; live review feed)
+├── scoring-log.html           # 📝 Official Scoring Log (?date=YYYY-MM-DD; pending rulings + scoring changes)
 ├── 404.html
 ├── flagged.html               # ⚑ Flagged for Review — irregularities + official source links
 ├── assets/
@@ -387,14 +419,16 @@ for archived games the request is scoped to the feed's game season.
 │       ├── api.js             # MLB StatsAPI client (fetch, retry, fallbacks, formatters)
 │       ├── ui.js              # Shared UI: team logos, colors, count dots, runners diamond
 │       ├── reviews.js         # Challenge & replay review parser (Manager, Crew Chief, ABS)
-│       ├── reviews-feed.js    # All-games Replay Feed logic (diff helpers + page)
+│       ├── reviews-feed.js    # All-games Replay Feed logic (per-game incremental polls, event-time order)
+│       ├── scoring-log.js     # Separate, persistent official-scoring log (own poll loop + own storage)
 │       ├── scoreboard.js      # Scoreboard page logic
 │       ├── feed-log.js        # Per-date feed log: localStorage + optional server.mjs sync/SSE
 │       ├── props.js           # Two-sided hit model, stat cache, Props & Matchup tab
 │       └── game.js            # Game page logic (live "at bat" module, linescore, box, PBP)
-├── server.mjs                 # Optional zero-dependency persistence server (static + feed log)
+├── server.mjs                 # Optional zero-dependency server (static + /api/feed-log + /api/scoring-log)
 ├── tests/                     # Zero-network checks: link check, jsdom render test, fixtures
 ├── docs/verification-report.md# Field-by-field verification with official source links
+├── docs/feed-ordering-and-scoring-log-2026-12-09.md  # 2026-12-09 pass: ordering, times, sound, log
 └── COORDINATION.md            # Multi-session task board, claims, merge + deployment record
 ```
 

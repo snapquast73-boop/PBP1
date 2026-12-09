@@ -19,11 +19,25 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_DIR = __dirname;
 const DATA_DIR = path.join(REPO_DIR, 'data');
+
+/* Two independent stores with the same shape of handler:
+ *   feed-log     the alert feed's tracked entries (existing)
+ *   scoring-log  the separate official-scoring log (own key namespace, own
+ *                dir, own merge rule below so a failure or a heavy write in
+ *                one can never block the other). */
+const STORES = {
+  '/api/feed-log': { dir: DATA_DIR, prefix: 'feed-log', key: 'entries' },
+  '/api/log': { dir: DATA_DIR, prefix: 'feed-log', key: 'entries' },
+  '/api/scoring-log': { dir: path.join(REPO_DIR, 'data', 'scoring-log'), prefix: 'scoring-log', key: 'records' },
+};
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8000;
 const HOST = '0.0.0.0';
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+if (!fs.existsSync(STORES['/api/scoring-log'].dir)) {
+  fs.mkdirSync(STORES['/api/scoring-log'].dir, { recursive: true });
 }
 
 const MIME_TYPES = {
@@ -60,13 +74,14 @@ function sendError(res, statusCode, message) {
   sendJSON(res, statusCode, { error: message });
 }
 
-function getLogFilePath(dateStr) {
+function getLogFilePath(dateStr, storePath) {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
-  return path.join(DATA_DIR, `feed-log-${dateStr}.json`);
+  const store = STORES[storePath] || STORES['/api/feed-log'];
+  return path.join(store.dir, `${store.prefix}-${dateStr}.json`);
 }
 
-function readLogFromDisk(dateStr) {
-  const filePath = getLogFilePath(dateStr);
+function readLogFromDisk(dateStr, storePath) {
+  const filePath = getLogFilePath(dateStr, storePath);
   if (!filePath || !fs.existsSync(filePath)) return null;
   try {
     const raw = fs.readFileSync(filePath, 'utf8');
@@ -81,6 +96,46 @@ function readLogFromDisk(dateStr) {
  * Merge an incoming feed log into an existing disk log idempotently.
  * Preserves all distinct rows, baselines, history chains, and irregularities.
  */
+function mergeScoringLogPayloads(existing, incoming, dateStr) {
+  const now = Date.now();
+  const norm = (payload) => ({
+    v: 1,
+    date: dateStr,
+    savedAt: now,
+    records: Array.isArray(payload && payload.records) ? payload.records.filter((r) => r && r.id) : [],
+  });
+  if (!existing || typeof existing !== 'object' || existing.v !== 1) return norm(incoming);
+  /* Append-only: a record already on disk keeps the values it was first seen
+   * with; a later payload may fill blanks but never rewrite an observation. */
+  const map = new Map();
+  norm(existing).records.forEach((r) => map.set(r.id, r));
+  norm(incoming).records.forEach((r) => {
+    const prev = map.get(r.id);
+    if (!prev) { map.set(r.id, r); return; }
+    const merged = { ...r, ...prev };
+    Object.keys(r).forEach((k) => {
+      if (merged[k] === null || merged[k] === undefined || merged[k] === '') merged[k] = r[k];
+    });
+    merged.firstObservedAt = Math.min(Number(prev.firstObservedAt) || now, Number(r.firstObservedAt) || now);
+    merged.lastObservedAt = Math.max(Number(prev.lastObservedAt) || 0, Number(r.lastObservedAt) || 0);
+    map.set(r.id, merged);
+  });
+  return {
+    v: 1,
+    date: dateStr,
+    savedAt: now,
+    records: [...map.values()]
+      .sort((a, b) => (Number(a.firstObservedAt) || 0) - (Number(b.firstObservedAt) || 0))
+      .slice(-2000),
+  };
+}
+
+function mergeLogFor(storePath, existing, incoming, dateStr) {
+  return storePath === '/api/scoring-log'
+    ? mergeScoringLogPayloads(existing, incoming, dateStr)
+    : mergeFeedLogPayloads(existing, incoming, dateStr);
+}
+
 function mergeFeedLogPayloads(existing, incoming, dateStr) {
   const now = Date.now();
   if (!existing || typeof existing !== 'object' || existing.v !== 1) {
@@ -213,7 +268,11 @@ function sseWrite(res, chunk) {
 }
 
 /** Push one merged log payload to every stream watching that date. */
-function broadcastFeedLog(dateStr, payload) {
+function broadcastFeedLog(dateStr, payload, storePath) {
+  if (storePath && storePath === '/api/scoring-log') {
+    /* scoring-log pages listen on their own element/stream; reuse the same
+     * 'feed-log' event name so a single client helper can consume either. */
+  }
   if (!sseClients.size) return 0;
   let body;
   try {
@@ -226,17 +285,18 @@ function broadcastFeedLog(dateStr, payload) {
   let sent = 0;
   sseClients.forEach((client) => {
     if (client.date !== dateStr) return;
+    if ((client.store || '/api/feed-log') !== (storePath || '/api/feed-log')) return;
     if (sseWrite(client.res, frame)) sent += 1;
   });
   return sent;
 }
 
-function writeLogToDisk(dateStr, payload) {
-  const filePath = getLogFilePath(dateStr);
+function writeLogToDisk(dateStr, payload, storePath) {
+  const filePath = getLogFilePath(dateStr, storePath);
   if (!filePath) return false;
   try {
-    const existing = readLogFromDisk(dateStr);
-    const merged = mergeFeedLogPayloads(existing, payload, dateStr);
+    const existing = readLogFromDisk(dateStr, storePath);
+    const merged = mergeLogFor(storePath, existing, payload, dateStr);
     const serialized = JSON.stringify(merged, null, 2);
     // Write atomically via temporary file
     const tempPath = `${filePath}.tmp.${Date.now()}`;
@@ -244,7 +304,8 @@ function writeLogToDisk(dateStr, payload) {
     fs.renameSync(tempPath, filePath);
 
     // Update index
-    const indexPath = path.join(DATA_DIR, 'feed-log-index.json');
+    const store = STORES[storePath] || STORES['/api/feed-log'];
+    const indexPath = path.join(store.dir, `${store.prefix}-index.json`);
     let index = {};
     if (fs.existsSync(indexPath)) {
       try { index = JSON.parse(fs.readFileSync(indexPath, 'utf8')) || {}; } catch (_) {}
@@ -283,7 +344,8 @@ const server = http.createServer((req, res) => {
   }
 
   // GET /api/feed-log/stream?date=YYYY-MM-DD — Server-Sent Events tail of the log.
-  if (pathname === '/api/feed-log/stream' && req.method === 'GET') {
+  if ((pathname === '/api/feed-log/stream' || pathname === '/api/scoring-log/stream') && req.method === 'GET') {
+    const streamStore = pathname === '/api/scoring-log/stream' ? '/api/scoring-log' : '/api/feed-log';
     const dateStr = reqUrl.searchParams.get('date');
     if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
       sendError(res, 400, 'date query parameter in YYYY-MM-DD format is required');
@@ -302,7 +364,7 @@ const server = http.createServer((req, res) => {
     // the date this stream is for (so a late/duplicate frame is ignorable).
     sseWrite(res, `retry: 3000\nevent: connected\ndata: {"date":"${dateStr}"}\n\n`);
     if (typeof res.flushHeaders === 'function') res.flushHeaders();
-    const client = { res, date: dateStr };
+    const client = { res, date: dateStr, store: streamStore };
     sseClients.add(client);
     // Heartbeat: keeps intermediaries from timing the connection out and lets
     // a dead peer be noticed without waiting for a write.
@@ -318,21 +380,23 @@ const server = http.createServer((req, res) => {
     // An initial snapshot, so a page that connects while another browser is
     // active adopts the current log immediately (the client merges it
     // idempotently, exactly like its ordinary GET).
-    const current = readLogFromDisk(dateStr);
+    const current = readLogFromDisk(dateStr, streamStore);
     if (current) sseWrite(res, `event: feed-log\ndata: ${JSON.stringify(current)}\n\n`);
     return;
   }
 
   // GET /api/feed-log?date=YYYY-MM-DD or /api/log?date=YYYY-MM-DD
-  if ((pathname === '/api/feed-log' || pathname === '/api/log') && req.method === 'GET') {
+  if (STORES[pathname] && req.method === 'GET') {
     const dateStr = reqUrl.searchParams.get('date');
     if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
       sendError(res, 400, 'date query parameter in YYYY-MM-DD format is required');
       return;
     }
-    const log = readLogFromDisk(dateStr);
+    const log = readLogFromDisk(dateStr, pathname);
     if (log) {
       sendJSON(res, 200, log);
+    } else if (pathname === '/api/scoring-log') {
+      sendJSON(res, 200, { v: 1, date: dateStr, savedAt: Date.now(), records: [] });
     } else {
       // Return empty valid structure if not yet created on disk
       sendJSON(res, 200, {
@@ -351,7 +415,7 @@ const server = http.createServer((req, res) => {
   }
 
   // POST /api/feed-log or /api/log
-  if ((pathname === '/api/feed-log' || pathname === '/api/log') && req.method === 'POST') {
+  if (STORES[pathname] && req.method === 'POST') {
     let body = '';
     req.setEncoding('utf8');
     req.on('data', (chunk) => {
@@ -369,19 +433,19 @@ const server = http.createServer((req, res) => {
           sendError(res, 400, 'Invalid payload: must be object with v: 1 and valid date (YYYY-MM-DD)');
           return;
         }
-        const saved = writeLogToDisk(payload.date, payload);
+        const saved = writeLogToDisk(payload.date, payload, pathname);
         if (saved) {
           // Push the merged log to every open page for this date BEFORE the
           // POST response: the write is already durable, so another session's
           // page can show the new entry while this one is still being
           // acknowledged. (The posting page also receives it; its merge is
           // idempotent and produces no re-render.)
-          const pushed = broadcastFeedLog(payload.date, saved);
+          const pushed = broadcastFeedLog(payload.date, saved, pathname);
           sendJSON(res, 200, {
             ok: true,
             date: payload.date,
             savedAt: saved.savedAt,
-            entriesCount: saved.entries.length,
+            entriesCount: (saved.entries || saved.records || []).length,
             pushed,
           });
         } else {
@@ -413,6 +477,7 @@ const server = http.createServer((req, res) => {
   if (safePath === '/' || safePath === '') safePath = '/index.html';
   if (safePath === '/reviews') safePath = '/reviews.html';
   if (safePath === '/game') safePath = '/game.html';
+  if (safePath === '/scoring-log') safePath = '/scoring-log.html';
 
   const filePath = path.join(REPO_DIR, safePath);
 

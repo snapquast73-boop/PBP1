@@ -1,6 +1,6 @@
 {
   "_provenance": {
-    "note": "Verbatim subset of the official game-status registry. Each object below is copied unchanged from a GET /api/v1/gameStatus response captured 2026-11-20; the registry returns 200+ objects and only the codes used by the review classifier are reproduced here. Nothing was added or edited.",
+    "note": "Verbatim subset of the official game-status registry. Each object below is copied unchanged from a GET /api/v1/gameStatus response captured 2026-11-20; the registry returns 200+ objects and only the codes used by the review classifier are reproduced here. One row (statusCode MC) was added on 2026-12-09 from a fresh read of the same endpoint, so the official-wording path can be tested; nothing was edited.",
     "capturedFrom": "https://statsapi.mlb.com/api/v1/gameStatus",
     "capturedOn": "2026-11-20"
   },
@@ -12,6 +12,7 @@
     { "abstractGameState": "Live", "codedGameState": "I", "detailedState": "Instant Replay", "statusCode": "IH", "reason": "Review", "abstractGameCode": "L" },
     { "abstractGameState": "Live", "codedGameState": "M", "detailedState": "Manager challenge: Close play at 1st", "statusCode": "MF", "reason": "Close play at 1st", "abstractGameCode": "L" },
     { "abstractGameState": "Live", "codedGameState": "M", "detailedState": "Manager challenge: Tag play", "statusCode": "MA", "reason": "Tag play", "abstractGameCode": "L" },
+    { "abstractGameState": "Live", "codedGameState": "M", "detailedState": "Manager challenge: Force play", "statusCode": "MC", "reason": "Force play", "abstractGameCode": "L" },
     { "abstractGameState": "Live", "codedGameState": "M", "detailedState": "Manager challenge: Hit by pitch", "statusCode": "MI", "reason": "Hit by pitch", "abstractGameCode": "L" },
     { "abstractGameState": "Live", "codedGameState": "M", "detailedState": "Manager challenge: Stadium boundary call", "statusCode": "MS", "reason": "Stadium boundary call", "abstractGameCode": "L" },
     { "abstractGameState": "Live", "codedGameState": "M", "detailedState": "Player challenge: Pitch Result", "statusCode": "MJ", "reason": "Pitch Result", "abstractGameCode": "L" },
