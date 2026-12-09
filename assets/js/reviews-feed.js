@@ -140,6 +140,10 @@
     var merged = Object.assign({}, prev, entry);
     merged.firstSeen = prev.firstSeen || now;
     merged.lastSeen = now;
+    /* Event time is immutable evidence from the official feed. If a later poll
+     * omits it, preserve the previously observed timestamp; never replace it
+     * with retrieval time. */
+    if (prev.eventTime && !entry.eventTime) merged.eventTime = prev.eventTime;
     if (prev.scoreTracker && entry.scoreTracker) {
       merged.scoreTracker = Object.assign({}, prev.scoreTracker, entry.scoreTracker);
       /* Never overwrite an observed "before" score with a later guess. */
@@ -181,7 +185,15 @@
         })
       : [];
     state.snapshots = log.snapshots || Object.create(null);
-    state.irregularities = log.irregularities || Object.create(null);
+    state.irregularities = Object.create(null);
+    Object.keys(log.irregularities || {}).forEach(function (gamePk) {
+      var notes = Array.isArray(log.irregularities[gamePk]) ? log.irregularities[gamePk] : [];
+      /* Older logs persisted this no-longer-useful per-entry observation note.
+       * Keep it out of the tracker after refresh while retaining other flags. */
+      state.irregularities[gamePk] = notes.filter(function (note) {
+        return typeof note !== 'string' || !/^Before-review score was not observed for /.test(note);
+      });
+    });
     /* Restored rows were not observed live: pre-mark runs-at-risk rows so the
      * warning state stays visible but the chime does not fire on restore. */
     state.entries.forEach(function (e) {
@@ -306,11 +318,8 @@
         scoreTracker.before = review.score || before;
       } else {
         scoreTracker.actual = review.scoreAfter || null;
-        if (!scoreTracker.before) {
-          /* Never infer or fill in the pre-ruling score when the page opened
-           * after resolution (README §"Before / Possible / Actual score tracker"). */
-          noteIrregularity(game.gamePk, 'Before-review score was not observed for ' + review.id + ' (page opened after the ruling).');
-        }
+        /* No fallback assignment: before remains null unless it was observed
+         * while the review was in progress. */
       }
       if (scoreTracker.before && review.runsAtRiskCount > 0) {
         scoreTracker.possible = {
@@ -326,6 +335,7 @@
         gamePk: game.gamePk,
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
+        eventTime: review.eventTime,
         review: review,
         scoreTracker: scoreTracker,
         firstSeenLabel: MLB.formatGameTime(game.gameDate),
@@ -362,6 +372,7 @@
         gamePk: game.gamePk,
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
+        eventTime: row.eventTime,
         pending: row,
         review: {
           typeLabel: 'Official Scorer Ruling Pending',
@@ -393,6 +404,7 @@
         gamePk: game.gamePk,
         matchupLabel: UI.abbr(teams.away) + ' @ ' + UI.abbr(teams.home),
         teams: teams,
+        eventTime: change.eventTime,
         change: change,
         review: {
           typeLabel: 'Official Scoring Change',
@@ -621,9 +633,38 @@
     return true;
   }
 
+  function eventTimeValue(entry) {
+    var value = entry && entry.eventTime;
+    var parsed = typeof value === 'string' ? Date.parse(value) : NaN;
+    return isFinite(parsed) ? parsed : null;
+  }
+
+  function formatEventTime(entry) {
+    var value = entry && entry.eventTime;
+    var ms = eventTimeValue(entry);
+    if (ms === null) return '<time class="event-time is-unavailable" title="No event timestamp was supplied by the official payload">Event time unavailable</time>';
+    var date = new Date(ms);
+    var label = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    return '<time class="event-time" datetime="' + UI.esc(value) + '" title="Official StatsAPI timestamp: ' + UI.esc(value) + '">Event · ' + UI.esc(label) + '</time>';
+  }
+
+  function compareEventTime(a, b) {
+    var at = eventTimeValue(a);
+    var bt = eventTimeValue(b);
+    if (at !== null && bt !== null && at !== bt) return bt - at;
+    if (at !== null && bt === null) return -1;
+    if (at === null && bt !== null) return 1;
+    /* Stable arrival order only when StatsAPI did not supply event time.
+     * Updates to lastSeen must never move a row. */
+    var firstA = Number(a && a.firstSeen) || 0;
+    var firstB = Number(b && b.firstSeen) || 0;
+    if (firstA !== firstB) return firstA - firstB;
+    return String((a && a.id) || '').localeCompare(String((b && b.id) || ''));
+  }
+
   function visibleEntries() {
     return state.entries.filter(function (e) { return entryMatches(e, state.filter); })
-      .sort(function (a, b) { return (b.lastSeen || 0) - (a.lastSeen || 0); });
+      .sort(compareEventTime);
   }
 
   function statsFor() {
@@ -809,7 +850,7 @@
           '<span>' + UI.esc(r.inningLabel || '') + '</span>' +
           (r.challengerSide && r.challengerSide !== 'unknown' && r.challenger
             ? '<span>Challenged by ' + UI.esc(r.challenger) + (r.challengerRole ? ' (' + UI.esc(r.challengerRole) + ')' : '') + '</span>' : '') +
-          '<span>' + new Date(entry.lastSeen || Date.now()).toLocaleTimeString() + '</span>' +
+          formatEventTime(entry) +
           '<a href="https://statsapi.mlb.com/api/v1/game/' + encodeURIComponent(entry.gamePk) + '/playByPlay" target="_blank" rel="noopener" title="Official MLB StatsAPI play-by-play source">MLB API ↗</a>' +
         '</div>' +
         '<div class="feed-title">' + UI.esc((r.batter && r.batter.name) || '') +
@@ -852,7 +893,8 @@
 
   function entriesSignature() {
     return state.filter + '|' + state.games.length + '|' + (state.lastGameDate || '') + '|' + state.entries.map(function (e) {
-      return [e.id, e.lastSeen, e.review && e.review.outcome, e.review && e.review.inProgress,
+      return [e.id, e.eventTime, e.review && e.review.outcome, e.review && e.review.inProgress,
+        e.review && e.review.description,
         e.scoreTracker && e.scoreTracker.actual ? e.scoreTracker.actual.away + '-' + e.scoreTracker.actual.home : '',
         e.scoreTracker && e.scoreTracker.before ? e.scoreTracker.before.away + '-' + e.scoreTracker.before.home : ''].join(':');
     }).join('|');
