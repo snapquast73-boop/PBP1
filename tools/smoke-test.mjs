@@ -992,6 +992,8 @@ console.log('\n[12] af75fbfd parity & provenance checks (ABS counters, no before
     assert(mdEntry && mdEntry.scoreTracker, 'MD entry missing');
     assert(mdEntry.scoreTracker.before === null, 'before score must stay null when not observed live, got ' + JSON.stringify(mdEntry.scoreTracker.before));
     assert(mdEntry.scoreTracker.actual && mdEntry.scoreTracker.actual.away === 3, 'actual score after missing');
+    const row = doc2.querySelector('[data-entry-id="' + mdEntry.id + '"]');
+    assert(!row || !/Before review|not observed before ruling/i.test(row.textContent), 'unobserved before-score should not add a tracker row or warning');
     const notes = Object.values(feedDom2.window.ReplayFeed.state.irregularities).flat();
     assert(!notes.some((note) => /Before-review score was not observed/.test(note)),
       'do not emit per-entry missing-before-score tracker noise: ' + JSON.stringify(notes));
