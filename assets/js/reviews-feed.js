@@ -165,7 +165,6 @@
     /* Keep the first observed official state as "before" evidence. */
     merged.stateBefore = prev.stateBefore || entry.stateBefore || null;
     merged.restored = prev.restored === true ? true : entry.restored;
-    merged.alerted = prev.alerted === true || entry.alerted === true;
     if (prev.scoreTracker && entry.scoreTracker) {
       merged.scoreTracker = Object.assign({}, prev.scoreTracker, entry.scoreTracker);
       /* Never overwrite an observed "before" score with a later guess. */

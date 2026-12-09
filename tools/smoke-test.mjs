@@ -1414,6 +1414,46 @@ console.log('\n[14] replay feed — official event time ordering, sound, capture
     assert(/cache: 'no-store'/.test(apiFile), 'api.js must send cache: no-store on every request');
   });
 
+  await check('R-3: the chime is ~3 s of soft, low-frequency drips (audio graph asserted)', () => {
+    /* Drive the real chime() with a recording AudioContext: proves it builds a
+     * graph of sine drips, all under ~2 kHz, fading out by 3 s, and needs no
+     * network or audio file. */
+    const calls = [];
+    const param = (v, name) => ({
+      value: v,
+      setValueAtTime: (x, t) => calls.push([name, 'set', x, t]),
+      exponentialRampToValueAtTime: (x, t) => calls.push([name, 'ramp', x, t]),
+    });
+    class FakeCtx {
+      constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; }
+      createOscillator() {
+        const o = { type: 'sine', frequency: param(0, 'freq'), connect: () => {}, start: () => {}, stop: (t) => calls.push(['stop', 'stop', 0, t]) };
+        return o;
+      }
+      createGain() { return { gain: param(1, 'gain'), connect: () => {} }; }
+      createBiquadFilter() { return { type: 'lowpass', frequency: param(0, 'filter'), Q: { value: 1 }, connect: () => {} }; }
+      createDelay() { return { delayTime: { value: 0 }, connect: () => {} }; }
+      createStereoPanner() { return { pan: { value: 0 }, connect: () => {} }; }
+    }
+    const old = w.AudioContext;
+    w.AudioContext = FakeCtx;
+    try {
+      st.soundOn = true;
+      st.lastChimeAt = 0;
+      w.ReplayFeed.testSound();
+    } finally {
+      st.soundOn = false;
+      w.AudioContext = old;
+    }
+    const freqs = calls.filter((c) => c[0] === 'freq' && c[1] === 'set').map((c) => c[2]);
+    assert(freqs.length >= 8, 'expected the drip pattern, got ' + freqs.length + ' oscillators');
+    assert(Math.max(...freqs) <= 2000, 'the chime must stay below ~2 kHz, got ' + Math.max(...freqs));
+    const stops = calls.filter((c) => c[0] === 'stop').map((c) => c[3]);
+    assert(Math.max(...stops) <= w.ReplayFeed.CHIME_MS / 1000 + 0.01, 'no drip may ring past 3 s, got ' + Math.max(...stops));
+    const gains = calls.filter((c) => c[0] === 'gain' && c[1] === 'ramp').map((c) => c[2]);
+    assert(Math.max(...gains) <= 0.9, 'peak gain must stay gentle, got ' + Math.max(...gains));
+  });
+
   await check('R-4: the capture log never writes into the alert feed list', () => {
     const feedList = doc.getElementById('feed-list');
     const before = feedList.innerHTML;
