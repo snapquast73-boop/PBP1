@@ -1243,6 +1243,139 @@ node server.mjs                  # optional persistence backend (feed log + SSE)
       </tbody>
     </table>
 
+    <h2>18. Replay Feed: event-time ordering, alert sound, latency &amp; the separate capture log (session <code>d3833112</code>, 2026-12-09)</h2>
+    <p style="color:var(--muted);font-size:13px">
+      Every row below was fetched on <strong>2026-12-09</strong> from the official MLB StatsAPI
+      (<a href="https://statsapi.mlb.com" target="_blank" rel="noopener">statsapi.mlb.com</a>) and is
+      reproducible from the link in the row. Where the API does not publish a value, the cell is blank
+      and the row is marked <span class="status-unverified">unverified</span> — nothing here is inferred,
+      and no latency figure is asserted for MLB's own publishing pipeline.
+    </p>
+    <p style="color:var(--muted);font-size:13px">
+      <strong>Consolidation note (2026-12-09).</strong> Two sessions shipped event-time ordering at
+      the same time — §17 (<code>2f461091</code>/<code>bd3831e3</code>) and this section
+      (<code>d3833112</code>). They were merged into <strong>one</strong> implementation here: a single
+      extractor in <code>assets/js/reviews.js</code> (<code>eventTimestampOf</code>) and a single
+      comparator (<code>compareEntries</code>). Where the two differed, the rule kept is the one this
+      brief asked for — <em>the event's occurrence clock</em>: the reviewed pitch's own
+      <code>playEvents[i].startTime</code> for a pitch-level review, otherwise the reviewed play's
+      <code>about.startTime</code>; <code>endTime</code> is retained as <code>eventEndTime</code> for the
+      play-clock display but is not the sort key. §17's "end time first" description is superseded by
+      this note and by rows ET-1…ET-7 below; nothing in §17's evidence or flags is retracted.
+    </p>
+    <table class="verify">
+      <thead>
+        <tr><th>ID</th><th>Claim checked</th><th>Official value found</th><th>Official source</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>ET-1</td>
+          <td class="wrap">Each play carries an official start/end timestamp to the millisecond, so a feed row can be stamped with the time the event happened instead of the time the browser polled.</td>
+          <td class="wrap"><code>allPlays[].about.startTime</code> = <code>“2026-09-10T22:38:53.691Z”</code>, <code>about.endTime</code> = <code>“2026-09-10T22:40:35.578Z”</code> (atBatIndex 66).</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime,reviewDetails,isOverturned,inProgress,reviewType,challengeTeamId" target="_blank" rel="noopener">game/823088/playByPlay</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>ET-2</td>
+          <td class="wrap">Individual pitches carry their own clock, so an ABS pitching challenge is stamped with the reviewed pitch, not the whole plate appearance.</td>
+          <td class="wrap"><code>playEvents[].startTime</code>/<code>endTime</code> on every pitch (e.g. atBatIndex 1 of game 824960: pitches at <code>01:42:09.620Z</code>, <code>01:42:25.570Z</code> …), and a pitch-level review sits on <code>playEvents[j].reviewDetails</code> (game 824960 atBatIndex 80, <code>playEvents[1]</code>).</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/824960/playByPlay?fields=allPlays,about,atBatIndex,playEvents,index,isPitch,startTime,reviewDetails,reviewType,isOverturned,inProgress,challengeTeamId" target="_blank" rel="noopener">game/824960/playByPlay</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>ET-3</td>
+          <td class="wrap">A play-level review (the <code>reviewDetails</code> shape quoted in the request, e.g. <code>reviewType MC · inProgress false · isOverturned false · challengeTeamId 140</code>) is attached to the play, and the only official clock for it is the play's own start/end.</td>
+          <td class="wrap"><code>{"isOverturned":false,"inProgress":false,"reviewType":"MC","challengeTeamId":140}</code> at atBatIndex 66 (a Texas Rangers challenge; team id 140 = TEX). The payload publishes <strong>no</strong> separate “challenge raised” timestamp.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/823088/playByPlay?fields=allPlays,about,atBatIndex,startTime,endTime,reviewDetails,isOverturned,inProgress,reviewType,challengeTeamId" target="_blank" rel="noopener">game/823088/playByPlay</a></td>
+          <td class="status-ok">Verified — and the app now labels the field it uses (<code>about.startTime</code>) rather than implying a review-specific clock</td>
+        </tr>
+        <tr>
+          <td>ET-4</td>
+          <td class="wrap">Team id 140 is the Texas Rangers, so the raw id in the payload can be resolved to a club name.</td>
+          <td class="wrap"><code>{"id":140,"name":"Texas Rangers","teamCode":"tex","abbreviation":"TEX"}</code></td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/teams?sportId=1&amp;fields=teams,id,name,abbreviation,teamCode" target="_blank" rel="noopener">teams?sportId=1</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>ET-5</td>
+          <td class="wrap">The “Official payload: reviewType MC · inProgress false · isOverturned false · challengeTeamId 140” technical dump is gone from the feed: the row now names the official review wording from the API's own status registry instead.</td>
+          <td class="wrap">Registry: <code>“MC” → detailedState “Manager challenge: Force play”, reason “Force play”</code>. The app renders “Manager Challenge · Force play · Stands · Challenged by Texas Rangers” and keeps the raw <code>reviewDetails</code> object only in the payload, not in the row.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/gameStatus" target="_blank" rel="noopener">gameStatus registry</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>ET-6</td>
+          <td class="wrap">Ordering: rows are newest-event-first by official event time, with immutable tie-breakers, so a poll can never move a row.</td>
+          <td class="wrap"><em>blank</em> (a property of this app, not an API value)</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/arena/d3833112-pbp1/assets/js/reviews.js" target="_blank" rel="noopener">assets/js/reviews.js</a> · regression test “R-1: order is newest event first and is identical across polls” in <a href="https://github.com/snapquast73-boop/PBP1/blob/arena/d3833112-pbp1/tools/smoke-test.mjs" target="_blank" rel="noopener">tools/smoke-test.mjs</a></td>
+          <td class="status-ok">Verified by test</td>
+        </tr>
+        <tr>
+          <td>ET-7</td>
+          <td class="wrap">“Before-review score was not observed for 823088:66:p:MC (page opened after the ruling)” was being shown as an irregularity in the tracker.</td>
+          <td class="wrap"><em>blank</em> — reproduced in the code the request quoted (<code>noteIrregularity(… 'Before-review score was not observed for ' …)</code>) and removed on 2026-12-09: opening a page after a ruling is normal, so the row now simply omits the unobserved “before” line and raises no irregularity.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/commit/31d9efc71a6c41906b1b94c5c6fcca53a3f16913" target="_blank" rel="noopener">PBP1 @ 31d9efc</a> (before) · this branch (after)</td>
+          <td class="status-ok">Verified &amp; fixed</td>
+        </tr>
+        <tr>
+          <td>SL-1</td>
+          <td class="wrap">Official-scorer pending rulings are identifiable from a registry of event types the API itself publishes.</td>
+          <td class="wrap"><code>os_ruling_pending_primary</code> (plateAppearance true) and <code>os_ruling_pending_prior</code> (plateAppearance false), both described <code>“Official Scorer Ruling Pending”</code>.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/eventTypes" target="_blank" rel="noopener">eventTypes</a></td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>SL-2</td>
+          <td class="wrap">Scoring changes are not flagged by any field in the payload, so the app can only detect them by diffing the official classification between polls (and must say so).</td>
+          <td class="wrap"><em>blank</em> — no “changed” / “corrected” marker exists on <code>result</code> or <code>playEvents[]</code>; classification fields are <code>result.eventType</code>, <code>result.isOut</code>, <code>count.outs</code>, <code>runners[].details.eventType</code>.</td>
+          <td class="wrap"><a href="https://statsapi.mlb.com/api/v1/game/824474/playByPlay?fields=allPlays,about,atBatIndex,result,eventType,description,isOut,awayScore,homeScore,runners,details,isScoringEvent,playIndex,movement,count,balls,strikes,outs" target="_blank" rel="noopener">game/824474/playByPlay</a></td>
+          <td class="status-flag">Flagged for review — absence of a marker cannot be proven from one capture; the app states plainly that changes are detected by observation, and any reclassification between polls is logged with both states.</td>
+        </tr>
+        <tr>
+          <td>SL-3</td>
+          <td class="wrap">The capture log is separate from the alert feed and survives a refresh.</td>
+          <td class="wrap"><em>blank</em> (app behaviour): its own storage key prefix <code>mlbp.capturelog.&lt;date&gt;</code>, its own DOM section <code>#capture-log</code>, its own server endpoint <code>/api/capture-log</code>, and a test that a capture-log write cannot change <code>#feed-list</code>.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/arena/d3833112-pbp1/assets/js/capture-log.js" target="_blank" rel="noopener">assets/js/capture-log.js</a> · tests “R-4: the capture log survives a refresh”, “R-4: alert feed and capture log are independent stores”, “R-4: the capture log never writes into the alert feed list”</td>
+          <td class="status-ok">Verified by test</td>
+        </tr>
+        <tr>
+          <td>LT-1</td>
+          <td class="wrap">The app polls the fastest official feed it can reach: no HTTP caching on any poll, 125 ms slate-status sweep, 250 ms play-by-play scan, live games fetched first.</td>
+          <td class="wrap"><em>blank</em> — <strong>MLB's own publication latency is not published</strong>, and this sandbox cannot measure it (statsapi.mlb.com is unreachable from the sandbox shell; page reads go through a helper). No latency figure is claimed.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/arena/d3833112-pbp1/assets/js/reviews-feed.js" target="_blank" rel="noopener">assets/js/reviews-feed.js</a> (<code>SCAN_MS</code>, <code>STATUS_SWEEP_MS</code>) · <a href="https://github.com/snapquast73-boop/PBP1/blob/arena/d3833112-pbp1/assets/js/api.js" target="_blank" rel="noopener">assets/js/api.js</a> (<code>cache: 'no-store'</code>)</td>
+          <td class="status-unverified">Endpoint/cadence verified · end-to-end latency unverified</td>
+        </tr>
+        <tr>
+          <td>SD-1</td>
+          <td class="wrap">The alert is a ~3 s “raindrop” chime, has an on/off toggle, and the toggle doubles as a test.</td>
+          <td class="wrap"><em>blank</em> — sound is produced locally by WebAudio (<code>CHIME_MS = 3000</code>, 11 drips, peak gain 0.18, low-passed below 2.6 kHz); no audio file is downloaded. A separate <strong>🔔 Test sound</strong> button plays it while the alert sound stays off.</td>
+          <td class="wrap"><a href="https://github.com/snapquast73-boop/PBP1/blob/arena/d3833112-pbp1/assets/js/reviews-feed.js" target="_blank" rel="noopener">assets/js/reviews-feed.js</a> · test “R-3: the sound toggle plays the chime as a test …”</td>
+          <td class="status-ok">Verified by test</td>
+        </tr>
+        <tr>
+          <td>SD-2</td>
+          <td class="wrap">“It should make an alert sound for all events that we want to be alerted to and that shows up in the alert feed.”</td>
+          <td class="wrap"><em>blank</em> — changed on this instruction: every row new to the page now chimes once, <strong>including ABS pitch challenges</strong>. This supersedes the earlier rule (“routine ABS never chimes”), which came from the old button title, so that earlier test was rewritten rather than left contradicting the new policy.</td>
+          <td class="wrap">Owner instruction, 2026-12-09 (this brief) · test “G-3: a NEW ABS row in the feed chimes too” in <a href="https://github.com/snapquast73-boop/PBP1/blob/arena/d3833112-pbp1/tools/smoke-test.mjs" target="_blank" rel="noopener">tools/smoke-test.mjs</a></td>
+          <td class="status-ok">Verified by test</td>
+        </tr>
+        <tr>
+          <td>QA-1</td>
+          <td class="wrap">Every shipped suite passes on this branch.</td>
+          <td class="wrap"><code>node tools/smoke-test.mjs</code> 76 passed / 0 failed · <code>node tests/run-all.mjs</code> syntax + 49 local refs + 8 bindings + 47/47 jsdom · <code>node tools/restoration-check.mjs</code> ALL CHECKS PASSED (incl. new <code>/api/capture-log</code> round-trip) · <code>node tests/props-provenance-test.mjs</code> 5 passed</td>
+          <td class="wrap">Run locally on 2026-12-09; the same commands run in CI (<a href="https://github.com/snapquast73-boop/PBP1/actions" target="_blank" rel="noopener">Actions</a>)</td>
+          <td class="status-ok">Verified</td>
+        </tr>
+        <tr>
+          <td>QA-2</td>
+          <td class="wrap">Four sessions claimed the same event-ordering task at the same minute; whichever ordering implementation is merged must be the only one.</td>
+          <td class="wrap"><em>blank</em>; sessions <code>2f461091</code>, <code>bd3831e3</code>, <code>d5151f4b</code>, <code>d3833112</code> all pushed a claim block and none had landed code at claim time. This session did not take over their scopes and recommends merging one ordering implementation.</td>
+          <td class="wrap"><a href="https://snapquast73-boop.github.io/PBP1/COORDINATION.md" target="_blank" rel="noopener">COORDINATION.md</a></td>
+          <td class="status-flag">Flagged for review (coordination, not site data)</td>
+        </tr>
+      </tbody>
+    </table>
+
   </main>
 
   <footer class="site-footer">

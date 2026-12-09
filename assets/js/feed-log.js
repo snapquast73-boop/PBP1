@@ -112,6 +112,10 @@
         Number(entry.firstSeen) || Number(prev.firstSeen) || Date.now()
       );
       merged.lastSeen = Math.max(Number(prev.lastSeen) || 0, Number(entry.lastSeen) || 0);
+      /* The official event clock is immutable once observed. */
+      merged.eventTime = entry.eventTime || prev.eventTime || null;
+      merged.eventTimeBasis = entry.eventTimeBasis || prev.eventTimeBasis || '';
+      merged.stateBefore = prev.stateBefore || entry.stateBefore || null;
       if (prev.review && entry.review) merged.review = Object.assign({}, prev.review, entry.review);
       map[key] = merged;
     }
@@ -119,9 +123,24 @@
     base.entries.forEach(function (e) { take(e, false); });
     add.entries.forEach(function (e) { take(e, true); });
 
-    /* Bounded, newest-first list. */
+    /* Bounded, newest-event-first list.  Ordered by the OFFICIAL event clock
+     * (`eventTime`, from the StatsAPI about/playEvents timestamps) so a merge can
+     * never re-order rows by observation time; rows with no published event time
+     * fall back to their first-observed clock, which is immutable in the log. */
+    function eventMs(entry) {
+      var t = Date.parse((entry && (entry.eventTime || entry.eventEndTime)) || '');
+      return isFinite(t) ? t : 0;
+    }
     var mergedEntries = order.map(function (k) { return map[k]; })
-      .sort(function (x, y) { return (Number(y.lastSeen) || 0) - (Number(x.lastSeen) || 0); })
+      .sort(function (x, y) {
+        var d = eventMs(y) - eventMs(x);
+        if (d) return d;
+        var ab = (Number(y && y.atBatIndex) || 0) - (Number(x && x.atBatIndex) || 0);
+        if (ab) return ab;
+        var fx = Number(x && (x.firstSeen || x.lastSeen)) || 0;
+        var fy = Number(y && (y.firstSeen || y.lastSeen)) || 0;
+        return fy - fx;
+      })
       .slice(0, MAX_ENTRIES);
 
     var snapshots = Object.assign({}, base.snapshots);

@@ -394,6 +394,84 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  /* ---------------------------------------------------------------------
+   * Capture log — the SEPARATE store for official-scoring-pending rulings and
+   * official scoring changes.  Deliberately its own file, its own endpoints and
+   * its own merge, so the alert feed (feed-log) can never be disturbed by it.
+   * ------------------------------------------------------------------- */
+
+  function capturePath(dateStr) {
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+    return path.join(DATA_DIR, `capture-log-${dateStr}.json`);
+  }
+
+  function readCapture(dateStr) {
+    const filePath = capturePath(dateStr);
+    if (!filePath || !fs.existsSync(filePath)) return null;
+    try { return JSON.parse(fs.readFileSync(filePath, 'utf8')); } catch (err) {
+      console.warn(`[server] failed to read capture log ${dateStr}:`, err);
+      return null;
+    }
+  }
+
+  /* Append-only merge keyed on the record fingerprint: a record is only ever
+   * added, never rewritten, so the log stays valid evidence. */
+  function mergeCapture(existing, incoming, dateStr) {
+    const base = (existing && Array.isArray(existing.records)) ? existing.records : [];
+    const add = Array.isArray(incoming.records) ? incoming.records : [];
+    const seen = new Set();
+    const records = [];
+    base.concat(add).forEach((r) => {
+      if (!r || typeof r.key !== 'string' || !r.key) return;
+      const fp = r.fingerprint || `${r.key}|${r.headline || ''}|${r.detail || ''}`;
+      if (seen.has(fp)) return;
+      seen.add(fp);
+      records.push(r);
+    });
+    return { v: 1, date: dateStr, savedAt: Date.now(), records };
+  }
+
+  if (pathname === '/api/capture-log' && req.method === 'GET') {
+    const dateStr = reqUrl.searchParams.get('date');
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      sendError(res, 400, 'date query parameter in YYYY-MM-DD format is required');
+      return;
+    }
+    sendJSON(res, 200, readCapture(dateStr) || { v: 1, date: dateStr, savedAt: Date.now(), records: [] });
+    return;
+  }
+
+  if (pathname === '/api/capture-log' && req.method === 'POST') {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 20 * 1024 * 1024) {
+        res.writeHead(413, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Payload too large' }));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        const payload = JSON.parse(body);
+        if (!payload || typeof payload !== 'object' || !payload.date || !/^\d{4}-\d{2}-\d{2}$/.test(payload.date)) {
+          sendError(res, 400, 'Invalid payload: must be an object with a valid date (YYYY-MM-DD)');
+          return;
+        }
+        const filePath = capturePath(payload.date);
+        const merged = mergeCapture(readCapture(payload.date), payload, payload.date);
+        const tempPath = `${filePath}.tmp.${Date.now()}`;
+        fs.writeFileSync(tempPath, JSON.stringify(merged, null, 2), 'utf8');
+        fs.renameSync(tempPath, filePath);
+        sendJSON(res, 200, { ok: true, date: payload.date, savedAt: merged.savedAt, records: merged.records.length });
+      } catch (err) {
+        sendError(res, 400, `JSON parse error: ${err.message}`);
+      }
+    });
+    return;
+  }
+
   // --- Static File Serving ---
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     sendError(res, 405, 'Method not allowed');
