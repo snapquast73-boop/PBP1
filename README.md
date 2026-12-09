@@ -25,10 +25,27 @@ identifiers were adapted in the second, so the diff is easy to audit:
 | `package.json` | `homepage` → the PBP1 site | metadata only |
 | `tests/jsdom-render-test.mjs`, `tests/props-provenance-test.mjs`, `tests/link-check.mjs` | host/comment paths → `/PBP1/` | the tests render pages from their deployed URL |
 
-**No application logic was modified.** `index.html`, `game.html`, `reviews.html`, `flagged.html`,
-`assets/css/style.css`, all nine `assets/js/*.js` modules and `server.mjs` are the upstream bytes.
-The one content addition is a new §15 on `flagged.html` recording this copy's own re-verification,
-plus this README header.
+**No application logic was modified in the 2026-12-07 copy.** All files were the upstream bytes then.
+The one content addition at that time was §15 on `flagged.html` (this copy's re-verification) plus
+this README header. On **2026-12-09** the Replay Feed and game page were changed deliberately — see
+[Replay Feed changes](#replay-feed-changes-2026-12-09-session-d3833112) below and `flagged.html` §17.
+
+## Replay Feed changes (2026-12-09, session `d3833112`)
+
+This branch changes the Replay Feed and the game page; nothing else. Each item below is verified
+against the official MLB StatsAPI in [`flagged.html`](flagged.html) §17 (every row carries a link to
+the exact request).
+
+| Change | What it fixes |
+| --- | --- |
+| **Rows are ordered by official event time** (`allPlays[].about.startTime`, `playEvents[].startTime` for a pitch-level review), newest first, with immutable tie-breakers | Rows used to re-sort on every 250 ms poll (they were ordered by “last seen”, which moves on every poll), so alerts appeared to jump up and down the feed. A row now never moves once its official time is known. |
+| **The row timestamp is the event time**, with the basis labelled (`about.startTime` / `playEvents[3].startTime`) | The row used to show the retrieval time. Observation time is still recorded (in the capture log's “Captured” column) but is never presented as the event time. |
+| **“Before-review score was not observed…” note removed** | Opening the page after a ruling is normal, not an irregularity. The tracker simply omits the unobserved line. |
+| **Raw payload dump replaced by the official wording** | A row no longer shows `reviewType MC · inProgress false…`; it says “Manager Challenge: Force play · Stands · Challenged by Texas Rangers”, resolved through the API's own `gameStatus` registry. |
+| **~3 s raindrop chime + a 🔔 Test sound button** | Turn “Sound On” and the chime plays once as a self-test; the Test button plays it without changing the setting. Every new row in the feed chimes (including ABS pitch challenges, per the 2026-12-09 instruction), once per row, never on restore. |
+| **Separate Official scoring capture log** (`#capture-log`) | Official-scoring-pending rulings and official scoring changes are logged with the official event time and the full official before → after state, in their own storage (`mlbp.capturelog.<date>`) and their own section, so they survive a refresh and can never disturb the alert feed or its sound. |
+| **Official play clock on the game page** | Each play-by-play row shows the official start–end time; the header now says “checked at” for the poll time instead of implying an event time. |
+| **Latency** | Every poll already bypasses the HTTP cache (`cache: 'no-store'`); the 125 ms slate-status sweep is kept for reviews and the 250 ms play-by-play scan now fetches in-progress games first. MLB's own publication latency is not published, so no latency figure is claimed — see `flagged.html` §17 `LT-1`. |
 
 ## Verification of the copy (2026-12-07)
 
