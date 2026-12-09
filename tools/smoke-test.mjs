@@ -838,19 +838,19 @@ console.log('\n[10] live-API shape & replay-audit regressions (1f908513 / RR-01.
     const rows = w.Reviews.extractReviews([
       /* Game 823243 atBatIndex 54 shape: 2 non-pitch actions precede 3 pitches; pitchNumber is 3. */
       play(54, {
-        about: { atBatIndex: 54, inning: 7, halfInning: 'top', isTopInning: true, isComplete: true, hasReview: true },
+        about: { atBatIndex: 54, inning: 7, halfInning: 'top', isTopInning: true, isComplete: true, hasReview: true, startTime: '2026-09-10T20:11:52.107Z', endTime: '2026-09-10T20:13:11.129Z' },
         playEvents: [
           { index: 0, isPitch: false, details: { description: 'Pitcher Step Off' } },
           { index: 1, isPitch: false, details: { description: 'Pickoff Attempt 1B' } },
           { index: 2, isPitch: true, pitchNumber: 1, count: { balls: 1, strikes: 0, outs: 1 }, details: { description: 'Ball' } },
           { index: 3, isPitch: true, pitchNumber: 2, count: { balls: 1, strikes: 1, outs: 1 }, details: { description: 'Called Strike' } },
-          { index: 4, isPitch: true, pitchNumber: 3, count: { balls: 1, strikes: 2, outs: 1 }, details: { description: 'Called Strike' },
+          { index: 4, isPitch: true, pitchNumber: 3, startTime: '2026-09-10T20:11:54.295Z', endTime: '2026-09-10T20:11:57.455Z', count: { balls: 1, strikes: 2, outs: 1 }, details: { description: 'Called Strike' },
             reviewDetails: { isOverturned: false, inProgress: false, reviewType: 'MJ', challengeTeamId: 136 } },
         ],
       }),
       /* PA-ending ABS strikeout where MLB attaches reviewDetails on play.reviewDetails. */
       play(86, {
-        about: { atBatIndex: 86, inning: 9, halfInning: 'bottom', isTopInning: false, isComplete: true, hasReview: true },
+        about: { atBatIndex: 86, inning: 9, halfInning: 'bottom', isTopInning: false, isComplete: true, hasReview: true, startTime: '2026-09-10T20:11:52.107Z', endTime: '2026-09-10T20:13:11.129Z' },
         reviewDetails: { isOverturned: false, inProgress: false, reviewType: 'MJ', challengeTeamId: 142 },
         playEvents: [
           { index: 0, isPitch: true, pitchNumber: 1, count: { balls: 0, strikes: 1, outs: 2 }, details: { description: 'Swinging Strike' } },
@@ -863,6 +863,10 @@ console.log('\n[10] live-API shape & replay-audit regressions (1f908513 / RR-01.
     assert(rows[0].absPitchNumber === 3, 'RR-02: expected official pitchNumber 3, got ' + rows[0].absPitchNumber);
     assert(rows[1].absPitchNumber === 3 && rows[1].absCountBefore.strikes === 2,
       'PA-ending MJ should resolve final pitch count 0-2 -> 0-3, got ' + JSON.stringify(rows[1]));
+    assert(rows[0].eventTime === '2026-09-10T20:11:57.455Z',
+      'pitch-level review should retain the official playEvent endTime, got ' + rows[0].eventTime);
+    assert(rows[1].eventTime === '2026-09-10T20:13:11.129Z',
+      'play-level review should use the official about.endTime, got ' + rows[1].eventTime);
   });
 
   dom.window.close();
@@ -988,6 +992,9 @@ console.log('\n[12] af75fbfd parity & provenance checks (ABS counters, no before
     assert(mdEntry && mdEntry.scoreTracker, 'MD entry missing');
     assert(mdEntry.scoreTracker.before === null, 'before score must stay null when not observed live, got ' + JSON.stringify(mdEntry.scoreTracker.before));
     assert(mdEntry.scoreTracker.actual && mdEntry.scoreTracker.actual.away === 3, 'actual score after missing');
+    const notes = Object.values(feedDom2.window.ReplayFeed.state.irregularities).flat();
+    assert(!notes.some((note) => /Before-review score was not observed/.test(note)),
+      'do not emit per-entry missing-before-score tracker noise: ' + JSON.stringify(notes));
   });
 
   await check('AF-4: active review with runs at risk renders persistent #banner on reviews.html', () => {
