@@ -1835,6 +1835,20 @@ difference — they sorted on `endTime` first, this brief asked for the event's 
 documented in §18's consolidation note, and the two assertions that encoded the old end-time-first
 rule were updated (the end time is still asserted, as `eventEndTime`).
 
+**Follow-up after the first merge (same day, PRs #19–#20).** Reading the deployed bundle found three
+merge leftovers the local suites had not caught, all fixed and now guarded:
+
+1. `assets/js/reviews.js` still carried a *second* extractor (`eventTimeOf`/`eventTimeSourceOf`) that
+   sorted end-time first; it is now a thin wrapper over `eventTimestampOf`, so there is one clock model.
+2. `assets/js/reviews-feed.js` had **duplicate keys in the same object literals**
+   (`eventTime: review.eventTime…` followed later by `eventTime: change.eventTime…`). `node --check`
+   cannot see this and the DOM tests only read the surviving value, so it needed its own check:
+   `tests/dup-key-check.mjs`, added to `tests/run-all.mjs` (1 248 object literals scanned, 0 duplicates
+   after the fix; verified to fail on a seeded duplicate).
+3. A date whose only tracked rows are ABS pitch challenges rendered an empty **All** tab (ABS has its
+   own tab by design). It now says so and points at the tab: *"This date has 1 ABS pitch challenge —
+   open the matching tab above."*
+
 **Known limits (unchanged from §18):** MLB publishes no scoring-change marker and no separate
 review-initiation timestamp in these payloads (§18 SL-2, LT-1, QA-2 are flagged, not resolved), and no
 latency figure is claimed for MLB's own pipeline — only for this client's polling path.
